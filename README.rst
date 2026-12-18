@@ -55,6 +55,9 @@ Type checking is configured in ``pyproject.toml``; run it with:
 Contributing
 ------------
 
+The documentation, https://benchopt.github.io/tsradar/, explains how to
+contribute and lists the datasets, models and metrics of the benchmark.
+
 - `doc/adding_a_model.rst <doc/adding_a_model.rst>`_: add a model as a solver, and which adapter each task uses.
 - `doc/adding_a_dataset.rst <doc/adding_a_dataset.rst>`_: add a dataset, and what it returns for each task.
 - `AGENTS.md <AGENTS.md>`_: notes for coding agents, with the ``add-tsfm-model`` and ``add-tsradar-dataset`` skills in ``.agents/skills/``.

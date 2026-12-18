@@ -16,7 +16,7 @@ SFREQ = 200.0
 
 class Dataset(BaseDataset):
     name = "Dummy-EEG"
-    tags = ["EEG"]
+    tags = ["EEG", "dummy"]
     # Read by the solvers' skip without loading the data.
     task = "classification"
 

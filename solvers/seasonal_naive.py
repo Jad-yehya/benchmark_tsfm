@@ -107,6 +107,7 @@ class Solver(BaseSolver):
     """
 
     name = "SeasonalNaive"
+    tags = ["baseline"]
 
     requirements = []
 

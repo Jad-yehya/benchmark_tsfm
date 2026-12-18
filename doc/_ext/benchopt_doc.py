@@ -19,8 +19,8 @@ of a benchopt benchmark (``objective.py``, ``datasets/``, ``solvers/``).
   ``:group-by: base``. Instead, the directive content can list sections as
   ``Title: expression`` lines. An expression combines terms with ``and``,
   ``or``, ``not`` and parentheses. A term is ``base:<class>`` (a direct base
-  class), ``tag:<tag>`` (in the ``tags`` attribute) or ``<attr>:<value>``.
-  Sections keep the order of the lines. A component goes to the most
+  class), ``tag:<tag>`` (in the ``tags`` attribute, shown as badges) or
+  ``<attr>:<value>``. Sections keep the order of the lines. A component goes to the most
   specific section it matches: the one whose matches are a subset of the
   others'. Between sections that are not nested, one with a ``tag:`` term
   wins, as tags are set by hand. Components that match nothing go to a last
@@ -318,6 +318,8 @@ class ComponentsDirective(_RstDirective):
         defined = {n.name for n in cls_node.body if isinstance(n, ast.FunctionDef)}
         doc = ast.get_docstring(cls_node)
         lines = [comp.name, "~" * len(comp.name), ""]
+        if tags := values.get("tags"):
+            lines += [" ".join(f":bdg-primary:`{t}`" for t in tags), ""]
         if doc:
             lines += [_summary(doc), ""]
         lines += [f"- **Source**: {_source_link(self.env, path, path.name)}"]
@@ -326,8 +328,6 @@ class ComponentsDirective(_RstDirective):
             for a in _names(self.options.get("attrs"))
             if a in values
         ]
-        if tags := values.get("tags"):
-            lines += ["- **Tags**: " + ", ".join(f"``{t}``" for t in tags)]
         if implemented := [m for m in methods if m in defined]:
             lines += ["- **Implements**: " + ", ".join(f"``{m}``" for m in implemented)]
         params = _static_attr(comp, "parameters")
@@ -475,6 +475,7 @@ class RegistryDirective(_RstDirective):
 
 
 def setup(app):
+    app.setup_extension("sphinx_design")  # badges for the tags
     app.add_config_value("benchopt_source_url", None, "env")
     app.add_config_value("benchopt_group_titles", None, "env")
     app.add_directive("benchopt-interface", InterfaceDirective)
