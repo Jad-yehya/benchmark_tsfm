@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    circle { fill: none; stroke: #1d1c19; stroke-width: 1.25; }
+    .cross { stroke: #b5ae9c; stroke-width: 1; }
+    .wedge { fill: #008c7e; opacity: .22; }
+    .beam { stroke: #008c7e; stroke-width: 1.75; stroke-linecap: round; }
+    .blip { fill: #008c7e; stroke: none; }
+    .sweep { transform-origin: 32px 32px; animation: sweep 8s linear infinite; }
+    @keyframes sweep { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .sweep { animation: none; } }
+  </style>
+  <path class="cross" d="M32 2v60M2 32h60"/>
+  <circle cx="32" cy="32" r="30"/><circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="10"/>
+  <g class="sweep">
+    <path class="wedge" d="M32 32L32 2A30 30 0 0 0 10.8 10.8Z"/>
+    <path class="beam" d="M32 32V2"/>
+  </g>
+  <circle class="blip" cx="44" cy="19" r="2.6"/>
+  <circle class="blip" cx="19" cy="39" r="2"/>
+  <circle class="blip" cx="40" cy="46" r="1.6"/>
+</svg>

@@ -59,7 +59,16 @@ templates_path = ["_templates"]
 
 html_theme = "pydata_sphinx_theme"
 html_title = "TSRadar"
+html_sidebars = {p: [] for p in ("adding_a_model", "adding_a_dataset", "tabular_fm")}
+html_show_sourcelink = False
+html_static_path = ["_static"]
+html_favicon = "_static/favicon.svg"
 html_theme_options = {
+    "logo": {
+        "image_light": "_static/logo_light.svg",
+        "image_dark": "_static/logo_dark.svg",
+        "text": "TSRadar",
+    },
     "github_url": "https://github.com/benchopt/tsradar",
     "navigation_with_keys": False,
 }
