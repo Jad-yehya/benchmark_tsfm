@@ -5,7 +5,7 @@ description: Use when adding a time series foundation model (or a baseline) to T
 
 # Add a model to TSRadar
 
-The content lives in the docs; this skill only says what to read, in order.
+The content lives in the docs. This skill only says what to read, in order.
 
 1. `doc/adding_a_model.rst`: what a solver implements, the closest solver
    to copy, which adapter each task gets, and how to test. It is the
@@ -17,9 +17,9 @@ The content lives in the docs; this skill only says what to read, in order.
 
 Before opening the PR, check the three TSRadar rules that agents break most:
 
-- no per-model adapter: override `build_adapter` only if the model is
-  itself the predictor, and justify it in the PR;
-- `leakage` is 0 on a forecasting debug run;
+- No per-model adapter. Override `build_adapter` only if the model is
+  itself the predictor, and justify it in the PR.
+- `leakage` is 0 on a forecasting debug run.
 - `skip()` reads `self.dataset_.task` and `meta`, without loading data.
 
 If the doc is wrong or missing something, fix the doc in the same PR rather

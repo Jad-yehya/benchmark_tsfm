@@ -1,0 +1,65 @@
+"""Sphinx configuration of the TSRadar documentation."""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+DOC_DIR = Path(__file__).parent
+sys.path.insert(0, str(DOC_DIR / "_ext"))
+# benchmark_utils is imported by autodoc and the registry directive.
+sys.path.insert(0, str(DOC_DIR.parent))
+
+project = "TSRadar"
+author = "TSRadar contributors"
+copyright = "TSRadar contributors"
+
+extensions = [
+    "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
+    "sphinx.ext.napoleon",
+    "sphinx.ext.viewcode",
+    "benchopt_doc",
+]
+
+# The doc builds without the models: mock what only some components need,
+# when it is not installed.
+autodoc_mock_imports = [
+    name
+    for name in [
+        "torch",
+        "tabicl",
+        "tabpfn",
+        "bencheval",
+        "huggingface_hub",
+        "pooch",
+        "tqdm",
+        "einops",
+    ]
+    if importlib.util.find_spec(name) is None
+]
+autosummary_generate = True
+autodoc_default_options = {"members": True, "show-inheritance": True}
+autodoc_typehints = "description"
+napoleon_numpy_docstring = True
+napoleon_google_docstring = False
+
+benchopt_source_url = "https://github.com/benchopt/tsradar/blob/main/{path}"
+benchopt_group_titles = {
+    "forecasting": "Forecasting",
+    "classification": "Classification",
+    "anomaly_detection": "Anomaly detection",
+    "event_detection": "Event detection",
+    "BaseTSFMSolver": "Time series foundation models",
+    "TabularFMSolver": "Tabular foundation models",
+    "BaseSolver": "Solvers with their own adapters",
+}
+
+exclude_patterns = ["_build"]
+templates_path = ["_templates"]
+
+html_theme = "pydata_sphinx_theme"
+html_title = "TSRadar"
+html_theme_options = {
+    "github_url": "https://github.com/benchopt/tsradar",
+    "navigation_with_keys": False,
+}

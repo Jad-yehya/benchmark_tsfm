@@ -28,6 +28,9 @@ What a dataset defines
 ----------------------
 
 - ``name``, ``requirements`` and ``parameters``, as for any benchopt dataset.
+  The ``Parameters`` section of the class docstring describes every entry of
+  ``parameters``. :doc:`datasets` shows it, and the doc build warns on a
+  missing one.
 - ``task``: the task, as a **class attribute**. Solvers read it in ``skip()``,
   before the data is loaded.
 - A ``debug`` parameter that loads a few series only, used in
@@ -46,20 +49,20 @@ What ``get_data`` returns
 
 Every series is an ``np.ndarray`` of shape ``(T, C)``, even when univariate.
 Every task returns ``X_train``, ``y_train``, ``X_test``, ``y_test``, ``task``
-and ``metrics``. The module docstring of ``objective.py`` is the reference;
-in short:
+and ``metrics``. The reference is the docstring of ``Objective.set_data``,
+rendered in :doc:`interface`. In short:
 
 ==================== ============================== =================================
 Task                 Labels                         Extra keys
 ==================== ============================== =================================
-forecasting          ``y_train = None``;            ``cutoff_indexes`` (per series),
+forecasting          ``y_train = None``,            ``cutoff_indexes`` (per series),
                      ``y_test``: one                ``prediction_length``, ``freq``,
                      ``(n_cutoffs, H, C)`` per      ``covariates``
                      series. ``X_test`` holds full
                      series, the model reads
                      ``x[:cutoff]``.
 classification       ``(N,)`` integers              ``n_classes``
-anomaly_detection    ``y_train = None``;            none
+anomaly_detection    ``y_train = None``,            none
                      ``y_test``: one ``(T,)``
                      binary array per series
 event_detection      one ``(N_i, 2+K)`` array of    ``n_classes``
@@ -70,8 +73,8 @@ event_detection      one ``(N_i, 2+K)`` array of    ``n_classes``
 e.g. ``list(AD_METRICS.keys())``. A new metric goes in that file, with a test,
 and in ``HIGHER_IS_BETTER`` when higher is better.
 
-Test labels must never reach the training part: for forecasting, no target
-after a cutoff is used to build ``X_train``; for the other tasks, the split
+Test labels must never reach the training part. For forecasting, no target
+after a cutoff is used to build ``X_train``. For the other tasks, the split
 is fixed by the source or seeded.
 
 Examples per task:
@@ -91,7 +94,7 @@ Downloads
 
 Download in ``prepare()`` or lazily in ``get_data()``, into benchopt's data
 folder, and cache the result. ``benchmark_utils/download_hf.py`` fetches
-files from a Hugging Face dataset repo; for a plain URL, use ``pooch`` with a
+files from a Hugging Face dataset repo. For a plain URL, use ``pooch`` with a
 checksum, as ``benchmark_utils/download_pooch.py`` does.
 
 

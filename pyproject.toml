@@ -8,6 +8,17 @@ dev = [
     "benchopt @ git+https://github.com/benchopt/benchopt.git",
     "pytest",
 ]
+# Builds doc/ with `sphinx-build doc doc/_build/html`. Model dependencies are
+# mocked in doc/conf.py; torch (CPU) is installed apart, see doc.yml.
+doc = [
+    "benchopt @ git+https://github.com/benchopt/benchopt.git",
+    "sphinx",
+    "pydata-sphinx-theme",
+    "numpy",
+    "scipy",
+    "pandas",
+    "scikit-learn",
+]
 
 [tool.ruff]
 line-length = 88

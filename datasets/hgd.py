@@ -37,6 +37,7 @@ class Dataset(BaseDataset):
     """
 
     name = "HGD"
+    tags = ["EEG"]
     # Read by the solvers' skip without loading the data.
     task = "classification"
 

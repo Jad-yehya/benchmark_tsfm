@@ -27,16 +27,17 @@ This file and the skills below only cover what is specific to TSRadar.
   derives every task from them with the same adapters for all models. A
   model that only fits one task is welcome as a baseline, not as the norm.
 - **Where to read.** `doc/adding_a_model.rst` and `doc/adding_a_dataset.rst`
-  explain both sides; the module docstring of `objective.py` gives the
-  exact data shapes; `benchmark_utils/base_solver.py` holds the default
+  explain both sides. The docstrings of `Objective.set_data` and
+  `evaluate_result` give the exact data contract, rendered in
+  `doc/interface.rst`. `benchmark_utils/base_solver.py` holds the default
   adapters.
 
 ## Rules that are easy to break
 
-Details are in the two docs above; the short version:
+Details are in the two docs above. In short:
 
 - Models implement capabilities, not tasks: no per-model adapter.
-- Forecasters read only `x[:cutoff]`; the leakage probe disqualifies the
+- Forecasters read only `x[:cutoff]`. The leakage probe disqualifies the
   others.
 - `skip()` avoids loading data: datasets expose `task` and `meta` for it.
 - `requirements` use version bounds, not exact pins.

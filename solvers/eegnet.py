@@ -53,6 +53,7 @@ class Solver(BaseSolver):
     """EEGNet trained from scratch."""
 
     name = "EEGNet"
+    tags = ["EEG"]
 
     requirements = ["pip::braindecode"]
 

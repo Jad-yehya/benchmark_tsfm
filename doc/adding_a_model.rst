@@ -18,6 +18,9 @@ What a subclass implements
 - ``load_model(device, dtype)``: returns the loaded model. It is called in
   ``set_objective``, so it is not timed.
 - At least one of the three capabilities below.
+- A ``Parameters`` section in the class docstring that describes every entry
+  of ``parameters``. :doc:`solvers` shows it, and the doc build warns on a
+  missing one.
 - ``quantile_levels``, if the model forecasts: the levels of the quantiles
   that ``forecast_batch`` returns. Make it a ``functools.cached_property``
   when reading it needs the loaded model.
