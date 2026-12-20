@@ -40,6 +40,7 @@ class Objective(BaseObjective):
             "name": [
                 "monash",
                 "time",
+                "gifteval",
                 "ucr",
                 "yahoo",
                 "mitdb",
