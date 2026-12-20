@@ -19,6 +19,7 @@ from benchmark_utils.base_solver import (
     LinearProbeHead,
     embed_in_batches,
 )
+from benchmark_utils.series import fill_missing
 
 
 class Solver(LinearProbeHead, BaseTSFMSolver):
@@ -51,8 +52,9 @@ class Solver(LinearProbeHead, BaseTSFMSolver):
         network = network.from_pretrained(self.checkpoint)
         return MantisTrainer(device=device, network=network)
 
-    def _prepare_inputs(self, X_batch):
-        """Interpolate to ``interpolate_to`` and transpose to (N, C, T)."""
+    def _prepare_inputs(self, X_batch: np.ndarray) -> np.ndarray:
+        """Fill missing values, interpolate to ``interpolate_to``, transpose."""
+        X_batch = np.stack([fill_missing(x) for x in X_batch])
         X_in = X_batch.transpose(0, 2, 1)  # (N, T, C) → (N, C, T)
         target_len = int(self.interpolate_to)
         if X_in.shape[-1] != target_len:

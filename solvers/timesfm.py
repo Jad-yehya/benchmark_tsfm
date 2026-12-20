@@ -39,6 +39,7 @@ from timesfm3 import TimesFM3Evaluator
 
 from benchmark_utils.base_solver import BaseTSFMSolver, embed_in_batches
 from benchmark_utils.forecasting_constants import CANONICAL_QUANTILE_LEVELS
+from benchmark_utils.series import fill_missing
 
 
 class Solver(BaseTSFMSolver):
@@ -87,7 +88,9 @@ class Solver(BaseTSFMSolver):
             case _:
                 raise ValueError(f"Unsupported TimesFM version {self.version!r}")
 
-    def time_embed_batch(self, inputs):
+    def time_embed_batch(
+        self, inputs: list[torch.Tensor]
+    ) -> list[torch.Tensor]:
         """One (patches, C * D) array per (T, C) input."""
         # The transformer output is caught during a one-patch decode, whose
         # first forward pass covers the context patches.
@@ -102,6 +105,10 @@ class Solver(BaseTSFMSolver):
         )
 
         def embed(x):  # (B, T, C) -> B windows of (patches, C * D)
+            if not v3:
+                x = torch.from_numpy(
+                    np.stack([fill_missing(s) for s in x.float().numpy()])
+                )
             target = rearrange(x[:, -self.context_length :], "b t c -> (b c) t")
             target = target.float()
             captured.clear()

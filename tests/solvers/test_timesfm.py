@@ -251,3 +251,56 @@ def test_3p0_channel_grouping(make_solver):
     # Only series with equal channel counts are batched together.
     assert calls == [[(2, 2), (2, 2)], [(1, 2)]]
     assert not any(flag for _, flag in solver.model.calls)
+
+
+class _FakeLayer(torch.nn.Module):
+    def forward(self, x):
+        return (x,)
+
+
+class _FakeEmbedBackend:
+    """Minimal TimesFM backend with the transformer hook and decode."""
+
+    def __init__(self, version):
+        self.v3 = version == "3.0"
+        self.layer = _FakeLayer()
+        self.param = torch.nn.Parameter(torch.zeros(1))
+        self.seen = []
+        if self.v3:
+            self.transformer_stack = self.layer
+            self.input_patch_len = 32
+            self.output_patch_len = 32
+        else:
+            self.stacked_xf = [self.layer]
+            self.o = None
+            self.p = 32
+
+    def parameters(self):
+        return iter([self.param])
+
+    def decode(self, *args):
+        if self.v3:
+            target = args[0]
+            self.seen.append(target.clone())
+            self.layer(torch.zeros(target.shape[0], 1, 2, 4))
+        else:
+            target = args[1]
+            self.seen.append(target.clone())
+            self.layer(torch.zeros(target.shape[0], 2, 4))
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_time_embed_handles_missing_values(make_solver, version):
+    solver = make_solver(version)
+    backend = _FakeEmbedBackend(version)
+    solver.model = SimpleNamespace(model=backend)
+    solver.context_length = 128
+    history = torch.tensor([[0.0], [np.nan], [2.0]])
+    (embedding,) = solver.time_embed_batch([history])
+    assert torch.isfinite(embedding).all()
+    seen = backend.seen[0].flatten()
+    if version == "2.5":
+        assert torch.isfinite(seen).all()
+        assert 1.0 in seen.tolist()
+    else:
+        assert torch.isnan(seen).any()
