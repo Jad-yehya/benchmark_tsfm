@@ -97,6 +97,8 @@ class Solver(BaseTSFMSolver):
         model = self.model.model
         device = next(model.parameters()).device
         v3 = self.version == "3.0"
+        if not v3:  # TimesFM 2.5 embeddings turn non-finite on NaN
+            inputs = [torch.from_numpy(fill_missing(x.numpy())) for x in inputs]
         layer = model.transformer_stack if v3 else model.stacked_xf[-1]
         captured = {}
         # Keeps the first call; returns None so the layer output is unchanged.
@@ -105,10 +107,6 @@ class Solver(BaseTSFMSolver):
         )
 
         def embed(x):  # (B, T, C) -> B windows of (patches, C * D)
-            if not v3:
-                x = torch.from_numpy(
-                    np.stack([fill_missing(s) for s in x.float().numpy()])
-                )
             target = rearrange(x[:, -self.context_length :], "b t c -> (b c) t")
             target = target.float()
             captured.clear()
