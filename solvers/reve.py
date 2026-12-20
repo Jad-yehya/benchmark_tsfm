@@ -45,6 +45,7 @@ class Solver(BaseTSFMSolver):
     """
 
     name = "REVE"
+    tags = ["EEG"]
 
     requirements = ["pip::braindecode[hub]"]
 

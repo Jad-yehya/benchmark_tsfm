@@ -52,6 +52,25 @@ Type checking is configured in ``pyproject.toml``; run it with:
 
    $ pip install pyright && pyright
 
+Contributing
+------------
+
+The documentation, https://benchopt.github.io/tsradar/, explains how to
+contribute and lists the datasets, models and metrics of the benchmark.
+
+- `doc/adding_a_model.rst <doc/adding_a_model.rst>`_: add a model as a solver, and which adapter each task uses.
+- `doc/adding_a_dataset.rst <doc/adding_a_dataset.rst>`_: add a dataset, and what it returns for each task.
+- `AGENTS.md <AGENTS.md>`_: notes for coding agents, with the ``add-tsfm-model`` and ``add-tsradar-dataset`` skills in ``.agents/skills/``.
+
+License
+-------
+
+The code in this repository is released under the `MIT License <LICENSE>`_.
+
+Some datasets, models, and other third-party resources used or downloaded by this
+repository may carry different licenses. Please refer to their respective terms and
+ensure compliance with them separately.
+
 .. |Build Status| image:: https://github.com/benchopt/benchmark_tsfm/workflows/Tests/badge.svg
    :target: https://github.com/benchopt/benchmark_tsfm/actions
 .. |Python 3.12+| image:: https://img.shields.io/badge/python-3.12%2B-blue

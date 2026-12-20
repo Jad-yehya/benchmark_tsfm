@@ -87,6 +87,7 @@ class Solver(BaseSolver):
     """Naive baseline — no model required, supports all tasks."""
 
     name = "Naive"
+    tags = ["baseline"]
 
     # No extra requirements
     requirements = []

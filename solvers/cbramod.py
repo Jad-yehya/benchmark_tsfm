@@ -26,6 +26,7 @@ class Solver(BaseTSFMSolver):
     """CBraMod frozen encoder with a linear probe."""
 
     name = "CBraMod"
+    tags = ["EEG"]
 
     requirements = ["pip::braindecode[hub]"]
 

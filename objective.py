@@ -1,51 +1,11 @@
-"""
-Unified objective for the TSFM benchmark.
+"""Objective of TSRadar, shared by the four tasks.
 
-Supports three tasks — forecasting, classification, anomaly detection —
-dispatched via the ``task`` field provided by each dataset.
-
-Data contract
--------------
-All datasets must return (via ``get_data``):
-
-    X_train : List[np.ndarray (T_i, C)]   training time series
-    y_train : array-like or None          task-specific (see below)
-    X_test  : List[np.ndarray]            test data (shape depends on task)
-    y_test  : array-like                  task-specific (see below)
-    task    : str  one of {"forecasting", "classification",
-                            "anomaly_detection", "event_detection"}
-    metrics : List[str]  names from benchmark_utils.metrics.ALL_METRICS
-
-Task-specific shapes
---------------------
-forecasting        y_train        None — solvers carve fine-tuning
-                                  windows out of X_train themselves
-                   X_test         List[(T_i, C)]  full series — adapter uses
-                                                  ``x[:cutoff]`` as history
-                   cutoff_indexes List[List[int]] jagged per-series cutoffs
-                   y_test         List[(n_cutoffs, H, C)]
-                   covariates     Covariates      dataclass with
-                                                  static / hist / future
-                                                  covariate lists
-                   extra          prediction_length (int), freq (str) —
-                                                  the solver reads these
-                                                  from the objective once
-                                                  and wires them into the
-                                                  adapter
-classification     y_train  (N,) int
-                   y_test   (M,) int
-                   extra    n_classes (int)
-anomaly_detection  y_train  None
-                   y_test   List[(T_j,)] int  point-level binary labels
-event_detection    y_train  List[(N_i, 2+K)] float  object-detection boxes
-                   y_test   List[(N_j, 2+K)] float  object-detection boxes
-                   extra    n_classes (int)
-
-Solver contract
----------------
-``Solver.get_result()`` must return ``{"model": adapter}`` where ``adapter``
-is a fitted :class:`~benchmark_utils.adapters.base.BaseTSFMAdapter`.
-See that module for per-task predict signatures.
+Each dataset declares its task (forecasting, classification, anomaly
+detection or event detection). The data contract is documented in
+:meth:`Objective.set_data` (what ``Dataset.get_data`` returns),
+:meth:`Objective.get_objective` (what a solver receives) and
+:meth:`Objective.evaluate_result` (what a solver returns and how it is
+scored).
 """
 
 import time
@@ -105,6 +65,40 @@ class Objective(BaseObjective):
         covariates=None,
         **meta,
     ):
+        """Store the data returned by ``Dataset.get_data``.
+
+        Parameters
+        ----------
+        X_train : list of np.ndarray of shape (T_i, C)
+            Training series, one array per series, even when univariate.
+            For forecasting, solvers carve their own windows out of them.
+        y_train : None, np.ndarray or list of np.ndarray
+            ``None`` for forecasting and anomaly detection. ``(N,)`` integer
+            labels for classification. For event detection, one
+            ``(N_i, 2+K)`` float array of boxes per series.
+        X_test : list of np.ndarray of shape (T_i, C)
+            Test series. For forecasting, full series: the model must only
+            read ``x[:cutoff]`` for each cutoff.
+        y_test : np.ndarray or list of np.ndarray
+            Forecasting: one ``(n_cutoffs, H, C)`` array per series.
+            Classification: ``(M,)`` integer labels. Anomaly detection: one
+            ``(T_j,)`` binary array per series. Event detection: one
+            ``(N_j, 2+K)`` float array of boxes per series.
+        task : {"forecasting", "classification", "anomaly_detection", \
+"event_detection"}
+            The task of the dataset.
+        metrics : list of str
+            Names from ``benchmark_utils.metrics.ALL_METRICS``. The first one
+            is reported as ``value``.
+        cutoff_indexes : list of list of int, optional
+            Forecasting only: the cutoffs of each test series.
+        covariates : Covariates, optional
+            Forecasting only: static, past and future covariates.
+        **meta
+            Passed on to the solver: ``prediction_length`` and ``freq`` for
+            forecasting, ``n_classes`` for classification and event
+            detection.
+        """
         from benchmark_utils.covariates import Covariates
 
         self.X_train = X_train
@@ -122,6 +116,11 @@ class Objective(BaseObjective):
     # ------------------------------------------------------------------
 
     def get_objective(self):
+        """Return the arguments of ``Solver.set_objective``.
+
+        The solver sees the training data, the task and ``meta``, never the
+        test data: the objective evaluates the adapter on it.
+        """
         return dict(
             X_train=self.X_train,
             y_train=self.y_train,
@@ -134,6 +133,23 @@ class Objective(BaseObjective):
     # ------------------------------------------------------------------
 
     def evaluate_result(self, model):
+        """Score the adapter returned by ``Solver.get_result``.
+
+        Parameters
+        ----------
+        model : BaseTSFMAdapter
+            Fitted adapter, see ``benchmark_utils.adapters.base`` for the
+            ``predict`` signature of each task. It predicts here, so the
+            inference is timed.
+
+        Returns
+        -------
+        result : dict
+            One value per name of ``metrics``, and ``predict_time``. For
+            forecasting, also ``value`` (the first metric) and ``leakage``:
+            a model whose forecasts depend on targets past the cutoff gets
+            ``leakage = 1`` and every metric ``+inf``.
+        """
         # The adapter predicts here, so the inference cost is timed here. The
         # forecasting leakage probe is left out of it.
         start = time.perf_counter()

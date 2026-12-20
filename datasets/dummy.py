@@ -20,6 +20,7 @@ from benchopt import BaseDataset
 
 class Dataset(BaseDataset):
     name = "Dummy-Classification"
+    tags = ["dummy"]
     # Read by the solvers' skip without loading the data.
     task = "classification"
 
