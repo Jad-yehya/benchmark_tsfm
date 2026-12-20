@@ -31,9 +31,8 @@ terms, so every term is scored on the same test region) and a subset of
 Low-frequency configs (``M``, ``Q``, ``W``, most ``D``, ``B``) define
 ``short`` only. The yaml is fetched once (by ``prepare`` or on first
 use) and stored under benchopt's data path. When ``(dataset_name,
-term)`` is not defined, ``get_data()`` returns a placeholder carrying a
-``_skip_reason`` field, which :meth:`Objective.skip` (see
-``objective.py``) honors. So ``-d "TIME[dataset_name=all,term=all]"``
+term)`` is not defined, ``Dataset.skip`` skips it before any data is
+loaded. So ``-d "TIME[dataset_name=all,term=all]"``
 makes 150 attempts, runs the 98 real tasks and skips 52.
 
 Cutoffs and windows (upstream parity)
@@ -199,12 +198,6 @@ def _tasks() -> "dict[str, dict]":
 TIME_METRIC_NAMES = protocol_metric_names("time")
 
 
-def _skip_placeholder(reason: str) -> dict:
-    """Flag the combo for skipping via ``Objective.skip``, which benchopt
-    calls before ``set_data`` — no other data field is needed."""
-    return dict(_skip_reason=reason)
-
-
 def _window_cutoffs(
     T: int, test_length: int, prediction_length: int, n_windows=None
 ) -> "list[int]":
@@ -319,7 +312,7 @@ class Dataset(BaseDataset):
         ``benchopt info -v``.
     term : str
         ``"short"`` / ``"medium"`` / ``"long"``. Terms the config does
-        not define are skipped (placeholder + objective ``skip``).
+        not define are skipped.
     prediction_length : int or None
         Explicit override. ``None`` → the term's ``prediction_length``
         from ``datasets.yaml``.
@@ -333,6 +326,7 @@ class Dataset(BaseDataset):
     """
 
     name = "TIME"
+    task = "forecasting"
 
     requirements = ["pip::huggingface-hub", "pip::pyarrow", "pip::pyyaml"]
 
@@ -374,6 +368,16 @@ class Dataset(BaseDataset):
         their local paths (cache-first, see ``snapshot_hf_files``)."""
         return snapshot_hf_files(_HF_REPO, self.dataset_name, "data-*.arrow")
 
+    def skip(self):
+        reason = None
+        spec = _tasks().get(self.dataset_name)
+        if spec is not None and self.term not in spec["terms"]:
+            reason = (
+                f"non-canonical TIME combo: {self.dataset_name!r} does not "
+                f"define term {self.term!r} in datasets.yaml"
+            )
+        return reason
+
     def get_data(self):
         spec = _tasks().get(self.dataset_name)
         if spec is None:
@@ -381,13 +385,6 @@ class Dataset(BaseDataset):
                 f"Unknown TIME dataset {self.dataset_name!r}. See "
                 "`benchopt info -v` for valid choices."
             )
-        # Short-circuit undefined terms so heavy parsing doesn't run.
-        if self.term not in spec["terms"]:
-            return _skip_placeholder(
-                f"non-canonical TIME combo: {self.dataset_name!r} does not "
-                f"define term {self.term!r} in datasets.yaml"
-            )
-
         arrow_files = self._snapshot()
         if not arrow_files:
             raise ValueError(

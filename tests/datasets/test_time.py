@@ -34,9 +34,10 @@ def test_undefined_term_skips(monkeypatch):
         "_tasks_cache",
         {"Crypto/D": dict(test_length=273, terms={"short": 30})},
     )
-    ds = Dataset.get_instance(dataset_name="Crypto/D", term="long")
-    data = ds.get_data()
-    assert set(data) == {"_skip_reason"}
+    long = Dataset.get_instance(dataset_name="Crypto/D", term="long")
+    short = Dataset.get_instance(dataset_name="Crypto/D", term="short")
+    assert "term 'long'" in long.skip()
+    assert short.skip() is None
 
 
 def test_get_data_end_to_end(monkeypatch, tmp_path):
