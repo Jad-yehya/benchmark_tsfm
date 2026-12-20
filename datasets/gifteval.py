@@ -96,9 +96,9 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
+from benchmark_utils.eval_protocols import gluonts_seasonality
 from benchmark_utils.forecasting_constants import (
     FORECASTING_METRICS,
-    gift_eval_seasonality,
     gift_eval_prediction_length,
 )
 from benchmark_utils.windowing import build_forecasting_data
@@ -349,7 +349,7 @@ class Dataset(BaseDataset):
         # Frequency / seasonality — every series in a GIFT-Eval subset
         # shares the same freq, so taking it from the first entry is safe.
         pandas_freq = ds[0].get("freq") or "D"
-        seasonality = gift_eval_seasonality(pandas_freq)
+        seasonality = gluonts_seasonality(pandas_freq)
 
         pred_len = self.prediction_length
         if pred_len is None:

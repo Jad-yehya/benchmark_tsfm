@@ -2,11 +2,11 @@
 
 import pytest
 
+from benchmark_utils.eval_protocols import gluonts_seasonality
 from benchmark_utils.forecasting_constants import (
     from_aeon,
     from_pandas,
     gift_eval_prediction_length,
-    gift_eval_seasonality,
     safe_freq,
 )
 
@@ -31,13 +31,11 @@ from benchmark_utils.forecasting_constants import (
         ("7T", 1),
         ("10S", 360),
         ("45T", 32),
-        # unknown or empty → 1
-        ("", 1),
-        ("??", 1),
+        ("B", 5),
     ],
 )
-def test_gift_eval_seasonality(alias, expected):
-    assert gift_eval_seasonality(alias) == expected
+def test_gluonts_seasonality(alias, expected):
+    assert gluonts_seasonality(alias) == expected
 
 
 @pytest.mark.parametrize(
