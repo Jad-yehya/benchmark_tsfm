@@ -11,6 +11,15 @@ Forecasting
    :flag: benchmark_utils.metrics.HIGHER_IS_BETTER
    :flag-label: higher is better
 
+Benchmark protocols
+~~~~~~~~~~~~~~~~~~~
+
+The ``gluonts_*`` (GIFT-Eval, BOOM), ``fev_*`` (fev-bench) and ``time_*``
+(TIME) metrics score forecasts as each benchmark does. How the protocols
+differ is described in :mod:`benchmark_utils.eval_protocols`.
+
+.. benchopt-registry:: benchmark_utils.metrics.PROTOCOL_METRICS
+
 Classification
 --------------
 
