@@ -60,9 +60,12 @@ Each arrow entry has ``item_id``, ``start``, ``freq``, ``target``.
 ``List[List[float]]`` of shape ``(C, T)`` for multivariate ones. Series
 within a config share the same variates. Every variate is a target
 (TIME has no exogenous covariates). Multivariate entries are transposed
-to the repo's ``(T, C)`` contract. Missing values are kept as NaN. Many
-configs have NaNs, some inside test windows (e.g. ``Australia_Solar/H``,
-``Smart_Manufacturing/H``); upstream masks them out of its metrics.
+to the repo's ``(T, C)`` contract. Many configs have NaNs, some inside
+test windows (e.g. ``Australia_Solar/H``, ``Smart_Manufacturing/H``).
+As in the other forecasting datasets, they are imputed with
+:func:`benchmark_utils.windowing.impute_nan` and marked in ``nan_mask``.
+The objective puts them back as NaN in targets and histories, so the
+metrics mask them as upstream does.
 
 The arrow files are Arrow IPC streams (written by HF ``datasets``),
 read directly with ``pyarrow``.
@@ -128,6 +131,7 @@ from benchmark_utils.forecasting_metrics import (
     protocol_metric_names,
 )
 from benchmark_utils.forecasting_constants import gluonts_seasonality
+from benchmark_utils.windowing import impute_nan
 
 
 # ---------------------------------------------------------------------------
@@ -235,10 +239,11 @@ def _build_time_splits(
     upstream TIME windows (see :func:`_window_cutoffs`).
 
     ``X_train`` is each series up to ``T - test_length``. Series with no
-    history before the test region are dropped. ``y_train`` is ``None``,
-    as in :func:`benchmark_utils.windowing.build_forecasting_data`.
+    history before the test region are dropped. NaN are imputed and
+    marked in ``nan_mask``, and ``y_train`` is ``None``, as in
+    :func:`benchmark_utils.windowing.build_forecasting_data`.
     """
-    X_train, X_test, cutoff_indexes, y_test = [], [], [], []
+    X_train, X_test, cutoff_indexes, y_test, nan_mask = [], [], [], [], []
     for ts in series:
         T = ts.shape[0]
         if T - test_length < 1:
@@ -246,6 +251,8 @@ def _build_time_splits(
         cutoffs = _window_cutoffs(
             T, test_length, prediction_length, 1 if debug else n_windows
         )
+        nan_mask.append(np.isnan(ts))
+        ts = impute_nan(ts, T - test_length)
         X_train.append(ts[: T - test_length])
         X_test.append(ts)
         cutoff_indexes.append(cutoffs)
@@ -255,13 +262,16 @@ def _build_time_splits(
         raise ValueError(
             f"All series are shorter than the TIME test_length ({test_length})."
         )
-    return dict(
+    data = dict(
         X_train=X_train,
         y_train=None,
         X_test=X_test,
         y_test=y_test,
         cutoff_indexes=cutoff_indexes,
     )
+    if any(m.any() for m in nan_mask):
+        data["nan_mask"] = nan_mask
+    return data
 
 
 def _read_arrow(files: "list[str]"):
