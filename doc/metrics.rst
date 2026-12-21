@@ -33,9 +33,10 @@ cell, :math:`y_t` is the target at the valid steps :math:`t` of the horizon,
 
 The quantile loss is :math:`\mathrm{QL}_q = 2\,|(y - \hat y^q)(\mathbb
 1\{\hat y^q \ge y\} - q)|`, twice the pinball loss. The scale :math:`s` is the
-mean absolute error of the seasonal naive forecast on the window's own history
-``x[:cutoff]``: :math:`\operatorname{mean}_t |x_t - x_{t-m}|` with lag
-:math:`m`. A score of 1 thus means as good as seasonal naive.
+in-sample error of the seasonal naive forecast on the window's own history
+``x[:cutoff]``: :math:`\operatorname{mean}_t |x_t - x_{t-m}|`, with the lag
+:math:`m` of `Seasonality`_. A score of 1 means as good as that in-sample
+forecast. It is not the ``SeasonalNaive`` solver, which may use another lag.
 
 Averaging
 ~~~~~~~~~
@@ -48,20 +49,22 @@ Seasonal Naive, geometric mean) is left to the plots.
 
 ``wql`` divides by the cell's own :math:`\sum_t |y_t|`. A cell whose targets
 are all zero is NaN and drops out, and cells close to zero are noisy. This is
-why ``wql`` is secondary on intermittent series.
+why ``wql`` is a secondary metric, and why ``sql`` and ``mase``, which divide
+by a per-series scale, rank the leaderboard.
 
 Common conventions
 ~~~~~~~~~~~~~~~~~~
 
-These rules hold for the tsradar metrics and for every parity protocol.
+These rules hold for the tsradar metrics and for every parity protocol, unless
+a knob below says otherwise.
 
 - The point forecast is the 0.5 quantile.
 - Quantile metrics use the nine levels 0.1, ..., 0.9, picked from the
   forecast's levels within 1e-6. A superset works. A median-only forecast is
   scored as nine equal quantiles, so its ``sql`` equals its ``mase``. Any
   other missing level raises.
-- Missing or imputed targets (``nan_mask``) never count. Imputed values are
-  NaN again in the history used for the scale.
+- Missing (NaN or inf) or imputed (``nan_mask``) targets never count. They
+  are also skipped in the history used for the scale.
 - A zero or undefined scale drops the values it scales. A ratio whose
   denominator is zero is NaN.
 - A forecast with a NaN or inf value gives NaN and a warning, except under
@@ -82,40 +85,41 @@ Unit   s    min  h  D W M  B Q other
 Lag    3600 1440 24 1 1 12 5 4 1
 ====== ==== ==== == = = == = = =====
 
-When the lag is longer than the history, the tsradar scale falls back to lag
-1, as gluonts does. The dataset's ``meta["seasonality"]`` keeps feeding
+When the history is not longer than the lag, the tsradar scale falls back to
+lag 1, as gluonts does. The dataset's ``meta["seasonality"]`` keeps feeding
 the parity protocols and the ``SeasonalNaive`` baseline, except on fev-bench
 where the baseline reads ``baseline_seasonality``.
 
-============ ========================== ==================================
+============ ========================== ========================================
 Dataset      tsradar lag                ``meta["seasonality"]``
-============ ========================== ==================================
-Monash       gluonts rule               aeon rule (``D`` 7, ``W`` 52)
+============ ========================== ========================================
+Monash       gluonts rule               ``from_aeon`` table (``D`` 7, ``W`` 52)
 Enedis       gluonts rule (``D`` 1)     one day, one week for ``D``
 GIFT-Eval    gluonts rule               gluonts rule
 fev-bench    gluonts rule               the task's ``seasonality``
 TIME         gluonts rule               gluonts rule
-============ ========================== ==================================
+============ ========================== ========================================
 
 Parity protocols
 ~~~~~~~~~~~~~~~~
 
 Each benchmark is reproduced by one ``Protocol`` entry in ``PROTOCOLS``. The
-parity metrics appear only on their own benchmark. The first one is the
-benchmark's primary metric.
+parity metrics appear only on their own benchmark.
 
-========= =========== ============================================== ==========================
+========= =========== ============================================== ===================
 Protocol  Benchmark   Upstream code                                  Metrics
-========= =========== ============================================== ==========================
-gluonts   GIFT-Eval   gluonts 0.15.1 ``evaluate_model(axis=None,     ``gluonts_mase``, ``crps``,
-                      mask_invalid_label=True,                       ``mae``, ``mse``, ``rmse``,
-                      allow_nan_forecast=False)``                    ``nd``, ``smape``, ``mape``
-fev       fev-bench   github.com/autogluon/fev at ``edcc51ad``,      ``fev_sql``, ``mase``,
-                      with ``epsilon: 1.0`` on WAPE and WQL          ``wql``, ``wape``
-time      TIME        github.com/zqiao11/TIME at ``6d3ba115``,       ``time_mase``, ``crps``,
-                      ``compute_per_window_metrics_from_quantiles``  ``mae``, ``mse``, ``rmse``,
-                      and ``compute_local_leaderboard.py``           ``nd``, ``smape``, ``mape``
-========= =========== ============================================== ==========================
+========= =========== ============================================== ===================
+gluonts   GIFT-Eval   gluonts 0.15.1 ``evaluate_model(axis=None,     mase, crps, mae,
+                      mask_invalid_label=True,                       mse, rmse, nd,
+                      allow_nan_forecast=False)``                    smape, mape
+fev       fev-bench   github.com/autogluon/fev at ``edcc51ad``,      sql, mase, wql,
+                      with ``epsilon: 1.0`` on WAPE and WQL          wape
+time      TIME        github.com/zqiao11/TIME at ``6d3ba115``,       mase, crps, mae,
+                      ``compute_per_window_metrics_from_quantiles``  mse, rmse, nd,
+                      and ``compute_local_leaderboard.py``           smape, mape
+========= =========== ============================================== ===================
+
+Each metric is registered as ``<protocol>_<metric>``, e.g. ``fev_sql``.
 
 The full commits are ``edcc51ad3c1f5db6148c31a5721788afdfb703dc`` for fev
 and ``6d3ba1150dfe8e551bc280cba2971bdb276f4f6b`` for TIME. ``crps`` is the
@@ -145,11 +149,11 @@ Knob                  tsradar   gluonts   fev        time
    ``pairwise`` skips the lag pairs with a missing end, so the lag never spans
    a gap. ``collapse`` removes missing values first, so the lag spans gaps.
 ``short_history``
-   ``lag1`` falls back to lag 1 when the lag is longer than the history.
+   ``lag1`` falls back to lag 1 when the history is not longer than the lag.
    ``undefined`` leaves the scale undefined.
 ``invalid_forecast``
-   ``nan`` reports NaN for a forecast with NaN or inf, and scaled metrics also
-   skip non-finite scaled values. ``propagate`` lets NaN flow as TIME does: a
+   ``nan`` reports NaN, with a warning, for a forecast with NaN or inf. Scaled
+   metrics also skip the steps whose scale is undefined. ``propagate`` lets NaN flow as TIME does: a
    NaN step makes its cell NaN, which then drops out of the mean.
 ``ratio_eps``
    ``None`` divides sums for ``nd`` and ``wql``. A float divides means and
@@ -177,7 +181,6 @@ Known deviations
 
 - gluonts and fev raise on a NaN forecast. We report NaN and warn. gluonts
   also accepts inf forecasts, which we treat as invalid.
-- Only NaN labels are missing. gluonts also masks inf labels.
 - A gluonts ratio metric (``nd``, ``crps``) whose labels are all zero gives
   NaN. gluonts gives inf.
 - gluonts computes in the input dtype, often float32. Our float64 values can

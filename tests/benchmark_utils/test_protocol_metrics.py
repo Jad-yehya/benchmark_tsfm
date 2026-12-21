@@ -276,6 +276,28 @@ def test_tsradar_weighs_every_series_the_same():
     )
 
 
+def test_tsradar_averages_cells_within_series_then_series():
+    # Daily lag 1, variate v has scale v + 1, so cell value = |err| / (v + 1).
+    # Series 0 cells: 1, 1 (window 1) and 3, 2 (window 0). Series 1: 5, 3.
+    contexts = [np.arange(10.0)[:, None] * [1.0, 2.0]] * 3
+    row_index = [(0, 1), (0, 0), (1, 0)]
+    err = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    y_true = np.zeros((3, 1, 2))
+    forecast = _point_forecast(-err[:, None, :])
+    expected = np.mean([np.mean([1.0, 1.0, 3.0, 2.0]), np.mean([5.0, 3.0])])
+    assert _tsradar("mase", y_true, forecast, contexts, row_index) == pytest.approx(
+        expected
+    )
+
+
+def test_tsradar_scale_falls_back_to_lag_1_on_short_history():
+    # Hourly lag 24 with a 24-step history: lag 1 gives scale 1.
+    contexts = [np.arange(24.0)[:, None]]
+    forecast = _point_forecast(np.full((1, 1, 1), 3.0))
+    value = _tsradar("mase", np.zeros((1, 1, 1)), forecast, contexts, [(0, 0)], "h")
+    assert value == pytest.approx(3.0)
+
+
 def _one_window_per_series(seed, levels):
     rng = np.random.default_rng(seed)
     M_, H, C = 4, 6, 2
@@ -303,12 +325,13 @@ def test_tsradar_sql_equals_mase_for_a_median_only_forecast():
 
 def test_tsradar_drops_zero_scale_cells_and_all_nan_series():
     # Series 0: a constant-history window (zero scale) and a window with
-    # scale 1 and |err| 2. Series 1: all-NaN labels. Series 2: scale 1, |err| 4.
+    # scale 1 and |err| 2. Series 1: a NaN label. Series 2: scale 1, |err| 4.
+    # Series 3: an inf label, missing too.
     ramp, flat = np.arange(10.0)[:, None], np.ones((10, 1))
-    contexts = [flat, ramp, ramp, ramp]
-    row_index = [(0, 1), (0, 0), (1, 0), (2, 0)]
-    y_true = np.array([0.0, 0.0, np.nan, 0.0])[:, None, None]
-    forecast = _point_forecast(np.array([5.0, 2.0, 1.0, 4.0])[:, None, None])
+    contexts = [flat, ramp, ramp, ramp, ramp]
+    row_index = [(0, 1), (0, 0), (1, 0), (2, 0), (3, 0)]
+    y_true = np.array([0.0, 0.0, np.nan, 0.0, np.inf])[:, None, None]
+    forecast = _point_forecast(np.array([5.0, 2.0, 1.0, 4.0, 1.0])[:, None, None])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         for name in ("mase", "sql"):

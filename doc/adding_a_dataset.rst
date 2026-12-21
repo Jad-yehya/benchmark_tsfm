@@ -73,7 +73,8 @@ event_detection      one ``(N_i, 2+K)`` array of    ``n_classes``
 e.g. ``list(AD_METRICS.keys())``. A new metric goes in that file, with a test,
 and in ``HIGHER_IS_BETTER`` when higher is better. A forecasting dataset lists
 ``FORECASTING_METRICS``, plus ``protocol_metric_names("<protocol>")`` when it
-reproduces a benchmark (see :ref:`forecasting-metrics`).
+reproduces a benchmark. Forecasting metrics are added in
+``benchmark_utils/forecasting_metrics.py`` (see :ref:`forecasting-metrics`).
 
 Test labels must never reach the training part. For forecasting, no target
 after a cutoff is used to build ``X_train``. For the other tasks, the split

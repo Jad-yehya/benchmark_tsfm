@@ -7,11 +7,9 @@ of its 50 configs and ``term`` one of short, medium and long. Each config
 sets a ``test_length`` and the ``prediction_length`` of the terms it
 defines. ``skip`` drops undefined pairs, so ``term=all`` runs 98 tasks.
 
-The test split reproduces upstream ``Dataset.test_data``. The test region is
-the last ``test_length`` steps, and ``floor(test_length / prediction_length)``
-windows are laid out forward from it, ``cutoff_w = T - test_length + w *
-prediction_length``. Leftover end steps are never scored. ``X_train`` is
-everything before the test region, the same for every term.
+The test split reproduces upstream ``Dataset.test_data`` (see
+:func:`_window_cutoffs`). ``X_train`` is everything before the test region,
+the same for every term.
 
 Multivariate targets are transposed to ``(T, C)``, and every variate is a
 target. NaN are imputed and marked in ``nan_mask``, as in the other
@@ -35,12 +33,7 @@ from benchmark_utils.forecasting_constants import gluonts_seasonality
 from benchmark_utils.windowing import impute_nan
 
 
-# ---------------------------------------------------------------------------
-# Task table — the upstream ``datasets.yaml`` (50 configs, 98 tasks),
-# pinned to a commit of github.com/zqiao11/TIME. Fetched once, stored
-# under benchopt's data path by ``prepare`` (or on first use, e.g. when
-# expanding ``dataset_name=all``).
-# ---------------------------------------------------------------------------
+# Upstream datasets.yaml task table, pinned to TIME_CONFIG_SHA and cached by prepare.
 _HF_REPO = "Real-TSF/TIME"
 TIME_CONFIG_SHA = "6d3ba1150dfe8e551bc280cba2971bdb276f4f6b"
 _TASK_YAML_URL = (

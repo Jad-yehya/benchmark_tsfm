@@ -19,7 +19,7 @@ class Protocol:
     """How one benchmark scores forecasts. Its knobs are described in the doc."""
 
     name: str  # metric prefix
-    # exposed metric name → core metric in ``_METRICS``; the first is the primary
+    # (exposed name, core metric in ``_METRICS``), primary first
     metrics: tuple
     unit: str  # "all" | "window" | "cell" | "series"
     history_nan: str = "pairwise"  # "pairwise" | "collapse"
@@ -80,16 +80,11 @@ _MEDIAN = CANONICAL_QUANTILE_LEVELS.index(0.5)
 
 
 def _level_columns(forecast: ForecastOutput, name: str):
-    """Stacked (M, H, C, Q) quantiles and the column of each level 0.1..0.9.
-
-    Levels match within 1e-6, so a superset (Chronos-2) works. A median-only
-    forecast maps all nine levels to its single column. Any other missing
-    level raises: quantiles are never interpolated.
-    """
+    """Stacked (M, H, C, Q) quantiles and the column of each level 0.1..0.9."""
     if len(forecast.quantiles) != 1:
         forecast = forecast.flatten()
     if not forecast.quantiles:
-        raise ValueError("ForecastOutput is empty — no predictions to score")
+        raise ValueError("ForecastOutput is empty, no predictions to score")
     quants = forecast.quantiles[0]
     levels = np.asarray(forecast.quantile_levels, dtype=np.float64)
     if levels.shape == (1,) and abs(levels[0] - 0.5) <= 1e-6:
@@ -110,13 +105,13 @@ def _level_columns(forecast: ForecastOutput, name: str):
 class _Inputs:
     """Truth, forecast and validity, shared by every metric of one call."""
 
-    def __init__(self, protocol: Protocol, y_true, forecast: ForecastOutput):
-        self.quants, self.cols = _level_columns(forecast, protocol.name)
+    def __init__(self, name: str, y_true, forecast: ForecastOutput):
+        self.quants, self.cols = _level_columns(forecast, name)
         self.gt = np.asarray(y_true, dtype=np.float64)  # (M, H, C)
         self.median = self.quantile(_MEDIAN)
         with np.errstate(invalid="ignore", over="ignore"):
             self.err = self.gt - self.median
-        self.valid = ~np.isnan(self.gt)
+        self.valid = np.isfinite(self.gt)
 
     def quantile(self, k: int) -> np.ndarray:
         """(M, H, C) float64 forecast of level ``CANONICAL_QUANTILE_LEVELS[k]``."""
@@ -134,17 +129,17 @@ def _seasonal_scale(contexts, n_variates: int, seasonality: int, protocol):
         ctx = np.asarray(ctx, dtype=np.float64).reshape(len(ctx), -1)
         if protocol.history_nan == "collapse":
             for v in range(n_variates):
-                c = ctx[~np.isnan(ctx[:, v]), v]
+                c = ctx[np.isfinite(ctx[:, v]), v]
                 if len(c) > m:
                     s = np.mean(np.abs(c[m:] - c[:-m]))
                     if s > 0:
                         scale[row, v] = s
             continue
-        lag = 1 if protocol.short_history == "lag1" and m > len(ctx) else m
+        lag = 1 if protocol.short_history == "lag1" and m >= len(ctx) else m
         if len(ctx) <= lag:
             continue
         diff = np.abs(ctx[lag:] - ctx[:-lag])
-        keep = ~np.isnan(diff)
+        keep = np.isfinite(diff)
         with np.errstate(invalid="ignore", divide="ignore"):
             s = np.where(keep, diff, 0.0).sum(axis=0) / keep.sum(axis=0)
         scale[row] = np.where(s > 0, s, np.nan)
@@ -209,8 +204,9 @@ class _Units:
                 "forecast windows."
             )
         self.series = row_index[:, 0]
-        from_end = row_index[:, 1]
-        self.windows = [np.flatnonzero(from_end == k) for k in np.unique(from_end)]
+        if unit == "window":
+            from_end = row_index[:, 1]
+            self.windows = [np.flatnonzero(from_end == k) for k in np.unique(from_end)]
 
     def sum(self, values, keep):
         """Per-unit sum of ``values`` over the kept entries, and their count."""
@@ -233,8 +229,10 @@ def _combine(units: _Units, values) -> float:
     with warnings.catch_warnings():  # all-NaN series or task give NaN quietly
         warnings.simplefilter("ignore", RuntimeWarning)
         if units.unit == "series":
-            series = units.series
-            values = [np.nanmean(values[series == s]) for s in np.unique(series)]
+            _, series = np.unique(units.series, return_inverse=True)
+            ok = ~np.isnan(values)
+            total = np.bincount(series, np.where(ok, values, 0.0).sum(axis=1))
+            values = total / np.bincount(series, ok.sum(axis=1))
         return float(np.nanmean(values))
 
 
@@ -290,9 +288,9 @@ def protocol_unit_values(
     seasonality=1,
     row_index=None,
 ):
-    """Per-unit (G, C) values of a core ``metric``; no invalid-forecast rule."""
+    """Per-unit (G, C) values of a core ``metric``, no invalid-forecast rule."""
     p, name = PROTOCOLS[protocol], f"{protocol}_{metric}"
-    inp = _Inputs(p, y_true, forecast)
+    inp = _Inputs(name, y_true, forecast)
     units = _Units(p.unit, inp.gt.shape[0], row_index, name)
     return _unit_values(p, _METRICS[metric], name, inp, contexts, seasonality, units)
 
@@ -301,7 +299,7 @@ def _make_metric(p: Protocol, name: str, core: str):
     def metric(
         y_true, forecast, contexts=None, seasonality=1, freq=None, row_index=None
     ):
-        inp = _Inputs(p, y_true, forecast)
+        inp = _Inputs(name, y_true, forecast)
         if p.invalid_forecast == "nan" and not inp.forecast_is_finite():
             warnings.warn(
                 f"{name}: the forecast has NaN or inf values, which {p.name} "
@@ -311,7 +309,9 @@ def _make_metric(p: Protocol, name: str, core: str):
             )
             return float("nan")
         units = _Units(p.unit, inp.gt.shape[0], row_index, name)
-        lag = gluonts_seasonality(freq) if p.name == "tsradar" else seasonality
+        lag = seasonality
+        if p.name == "tsradar" and _METRICS[core].scaled:
+            lag = gluonts_seasonality(freq)
         values = _unit_values(p, _METRICS[core], name, inp, contexts, lag, units)
         return _combine(units, values)
 

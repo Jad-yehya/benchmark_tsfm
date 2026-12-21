@@ -6,12 +6,10 @@ import warnings
 
 from pandas.tseries.frequencies import to_offset
 
-# Quantile levels the GIFT-Eval evaluator scores on; solvers whose native
-# fan is wider slice their output to this tuple, so band metrics stay
-# comparable across solvers and with the leaderboard.
+# The nine quantile levels every forecasting metric scores (see doc/metrics.rst).
 CANONICAL_QUANTILE_LEVELS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 
-# Canonical base alias → (display_freq, MASE seasonality, default forecast horizon)
+# Canonical base alias → (display_freq, SeasonalNaive seasonality, default horizon)
 _BASE = {
     "Y": ("Y",   1,  6),
     "Q": ("Q",   4,  8),
@@ -125,10 +123,9 @@ _GLUONTS_SEASONALITIES = {
 
 
 def gluonts_seasonality(freq: str) -> int:
-    """gluonts 0.15.1 ``get_seasonality``: the MASE lag of GIFT-Eval and TIME.
+    """gluonts 0.15.1 ``get_seasonality``: the MASE lag of tsradar, GIFT-Eval and TIME.
 
-    The table value over the multiplier ("15T" -> 96), 1 if the division is
-    not exact or the unit unknown (e.g. yearly). Raises on unparseable aliases.
+    Raises on unparseable aliases.
     """
     offset = to_offset(_modern_freq(freq))
     # gluonts' norm_freq_str: drop the anchor, start-anchored -> end ("MS" -> "ME").

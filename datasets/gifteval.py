@@ -390,8 +390,7 @@ class Dataset(BaseDataset):
                 f"GIFT-Eval dataset {self.dataset_name!r} returned 0 series."
             )
 
-        # Frequency / seasonality — every series in a GIFT-Eval subset
-        # shares the same freq, so taking it from the first entry is safe.
+        # Every series of a GIFT-Eval subset shares the first entry's freq.
         pandas_freq = ds[0].get("freq") or "D"
         seasonality = gluonts_seasonality(pandas_freq)
 
