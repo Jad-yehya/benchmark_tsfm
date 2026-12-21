@@ -24,7 +24,6 @@ class Protocol:
     unit: str  # "all" | "window" | "cell" | "series"
     history_nan: str = "pairwise"  # "pairwise" | "collapse"
     short_history: str = "undefined"  # "lag1" | "undefined"
-    invalid_forecast: str = "nan"  # "nan" | "propagate"
     ratio_eps: "float | None" = None
 
 
@@ -65,7 +64,6 @@ PROTOCOLS = {
             metrics=_GIFT_EVAL_METRICS,
             unit="cell",
             history_nan="collapse",
-            invalid_forecast="propagate",
         ),
     )
 }
@@ -252,7 +250,7 @@ def _unit_values(p, metric, name, inp, contexts, seasonality, units):
         scale = _seasonal_scale(contexts, inp.gt.shape[2], seasonality, p)
     # The scale is constant over a cell: divide the cell's mean once, as TIME.
     scale_after = metric.scaled and p.unit in ("cell", "series")
-    drop = metric.drop_nonfinite or (metric.scaled and p.invalid_forecast == "nan")
+    drop = metric.drop_nonfinite or metric.scaled
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         stats = metric.stat(inp)
         if metric.kind == "ratio":
@@ -300,7 +298,7 @@ def _make_metric(p: Protocol, name: str, core: str):
         y_true, forecast, contexts=None, seasonality=1, freq=None, row_index=None
     ):
         inp = _Inputs(name, y_true, forecast)
-        if p.invalid_forecast == "nan" and not inp.forecast_is_finite():
+        if not inp.forecast_is_finite():
             warnings.warn(
                 f"{name}: the forecast has NaN or inf values, which {p.name} "
                 "rejects; reporting NaN.",

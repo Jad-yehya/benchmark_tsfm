@@ -67,8 +67,7 @@ a knob below says otherwise.
   are also skipped in the history used for the scale.
 - A zero or undefined scale drops the values it scales. A ratio whose
   denominator is zero is NaN.
-- A forecast with a NaN or inf value gives NaN and a warning, except under
-  TIME (see ``invalid_forecast``). A model that leaks the future gets inf on
+- A forecast with a NaN or inf value gives NaN and a warning. A model that leaks the future gets inf on
   every metric.
 - Everything is computed in float64.
 
@@ -135,7 +134,6 @@ Knob                  tsradar   gluonts   fev        time
 ``unit``              series    all       window     cell
 ``history_nan``       pairwise  pairwise  pairwise   collapse
 ``short_history``     lag1      lag1      undefined  undefined
-``invalid_forecast``  nan       nan       nan        propagate
 ``ratio_eps``         None      None      1.0        None
 ====================  ========  ========  =========  =========
 
@@ -151,11 +149,6 @@ Knob                  tsradar   gluonts   fev        time
 ``short_history``
    ``lag1`` falls back to lag 1 when the history is not longer than the lag.
    ``undefined`` leaves the scale undefined.
-``invalid_forecast``
-   ``nan`` reports NaN, with a warning, for a forecast with NaN or inf. Scaled
-   metrics also skip the steps whose scale is undefined. ``propagate`` lets
-   NaN flow as TIME does: a NaN step makes its cell NaN, which then drops out
-   of the mean.
 ``ratio_eps``
    ``None`` divides sums for ``nd`` and ``wql``. A float divides means and
    floors the denominator at this value, as fev does.
@@ -180,8 +173,9 @@ Parity evidence
 Known deviations
 ~~~~~~~~~~~~~~~~
 
-- gluonts and fev raise on a NaN forecast. We report NaN and warn. gluonts
-  also accepts inf forecasts, which we treat as invalid.
+- gluonts and fev raise on a NaN forecast, and TIME drops the cells it makes
+  NaN. We report NaN and warn. gluonts also accepts inf forecasts, which we
+  treat as invalid.
 - Inf labels and inf history values count as missing for every protocol.
   fev and TIME only treat NaN as missing.
 - A gluonts ratio metric (``nd``, ``crps``) whose labels are all zero gives

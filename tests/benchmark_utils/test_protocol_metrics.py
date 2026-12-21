@@ -167,7 +167,7 @@ def test_nan_forecast_is_nan_with_warning():
     case, _ = CASES[1]
     quantiles = [q.copy() for q in case["quantiles"]]
     quantiles[1][0, 0, 0, :] = np.nan
-    for name in ("sql", "mase", "gluonts_mase", "fev_sql"):
+    for name in ("sql", "mase", "gluonts_mase", "fev_sql", "time_mase"):
         with pytest.warns(RuntimeWarning, match="NaN or inf"):
             value = _ours(case, [name], quantiles)[name]
         assert np.isnan(value)
