@@ -153,8 +153,9 @@ Knob                  tsradar   gluonts   fev        time
    ``undefined`` leaves the scale undefined.
 ``invalid_forecast``
    ``nan`` reports NaN, with a warning, for a forecast with NaN or inf. Scaled
-   metrics also skip the steps whose scale is undefined. ``propagate`` lets NaN flow as TIME does: a
-   NaN step makes its cell NaN, which then drops out of the mean.
+   metrics also skip the steps whose scale is undefined. ``propagate`` lets
+   NaN flow as TIME does: a NaN step makes its cell NaN, which then drops out
+   of the mean.
 ``ratio_eps``
    ``None`` divides sums for ``nd`` and ``wql``. A float divides means and
    floors the denominator at this value, as fev does.
@@ -181,6 +182,8 @@ Known deviations
 
 - gluonts and fev raise on a NaN forecast. We report NaN and warn. gluonts
   also accepts inf forecasts, which we treat as invalid.
+- Inf labels and inf history values count as missing for every protocol.
+  fev and TIME only treat NaN as missing.
 - A gluonts ratio metric (``nd``, ``crps``) whose labels are all zero gives
   NaN. gluonts gives inf.
 - gluonts computes in the input dtype, often float32. Our float64 values can

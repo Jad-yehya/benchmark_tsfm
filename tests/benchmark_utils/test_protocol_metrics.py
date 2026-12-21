@@ -337,3 +337,13 @@ def test_tsradar_drops_zero_scale_cells_and_all_nan_series():
         for name in ("mase", "sql"):
             value = _tsradar(name, y_true, forecast, contexts, row_index)
             assert value == pytest.approx(3.0)
+
+
+def test_tsradar_scale_skips_inf_in_history():
+    # A ramp with one inf step: the pairs touching it are skipped, scale 1.
+    context = np.arange(10.0)[:, None]
+    context[5] = np.inf
+    y_true = np.zeros((1, 1, 1))
+    forecast = _point_forecast(np.full((1, 1, 1), 2.0))
+    value = _tsradar("mase", y_true, forecast, [context], [(0, 0)])
+    assert value == pytest.approx(2.0)
