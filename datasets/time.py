@@ -17,10 +17,11 @@ forecasting datasets. ``seasonality`` is the gluonts rule, as upstream. The
 ``time_*`` parity metrics and their evidence are in :ref:`forecasting-metrics`.
 """
 
-import urllib.request
-from pathlib import Path
+import functools
 
 import numpy as np
+import pooch
+import yaml
 from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
@@ -41,35 +42,19 @@ _TASK_YAML_URL = (
     "https://raw.githubusercontent.com/zqiao11/TIME/"
     f"{TIME_CONFIG_SHA}/src/timebench/config/datasets.yaml"
 )
-_tasks_cache: "dict[str, dict] | None" = None
+_TASK_YAML_SHA256 = "672329579e78e15b29e9e3af9efd1730dcadb1632e7dafad388e05863262915e"
 
 TIME_TERMS: tuple[str, ...] = ("short", "medium", "long")
 
 
-def _task_yaml_path() -> Path:
-    # SHA in the filename so bumping the pin invalidates the cached copy.
-    name = f"datasets-{TIME_CONFIG_SHA[:12]}.yaml"
-    return Path(config.get_data_path(key="time")) / name
-
-
-def _download_task_yaml(path: Path):
-    """Fetch the pinned upstream ``datasets.yaml`` to ``path``."""
-    with urllib.request.urlopen(_TASK_YAML_URL, timeout=60) as resp:
-        content = resp.read()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(content)
-    tmp.replace(path)
-
-
-def _parse_task_yaml(path: Path) -> "dict[str, dict]":
-    """Parse ``datasets.yaml`` into ``{dataset_name: spec}``.
-
-    ``spec`` is ``{"test_length": int, "terms": {term: prediction_length}}``,
-    where ``terms`` holds only the terms the config defines.
-    """
-    import yaml
-
+@functools.cache
+def _tasks() -> "dict[str, dict]":
+    """dataset_name → ``{"test_length": int, "terms": {term: prediction_length}}``,
+    from the pinned (disk-cached) ``datasets.yaml``. ``terms`` holds only the
+    terms the config defines."""
+    path = pooch.retrieve(
+        _TASK_YAML_URL, _TASK_YAML_SHA256, path=config.get_data_path(key="time")
+    )
     with open(path) as f:
         raw = yaml.safe_load(f)["datasets"]
     return {
@@ -83,17 +68,6 @@ def _parse_task_yaml(path: Path) -> "dict[str, dict]":
         )
         for name, entry in raw.items()
     }
-
-
-def _tasks() -> "dict[str, dict]":
-    """dataset_name → task spec (disk-cached, see :func:`_parse_task_yaml`)."""
-    global _tasks_cache
-    if _tasks_cache is None:
-        yaml_path = _task_yaml_path()
-        if not yaml_path.exists():
-            _download_task_yaml(yaml_path)
-        _tasks_cache = _parse_task_yaml(yaml_path)
-    return _tasks_cache
 
 
 def _build_time_splits(series, test_length, prediction_length, n_windows=None):
@@ -187,7 +161,7 @@ class Dataset(BaseDataset):
     name = "TIME"
     task = "forecasting"
 
-    requirements = ["pip::huggingface-hub", "pip::pyarrow", "pip::pyyaml"]
+    requirements = ["pip::huggingface-hub", "pip::pooch", "pip::pyarrow", "pip::pyyaml"]
 
     parameters = {
         "dataset_name": ["NE_China_Wind/H"],

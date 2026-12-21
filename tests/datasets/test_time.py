@@ -33,8 +33,8 @@ def _write_arrow(path, targets, freq):
 def test_undefined_term_skips(monkeypatch):
     monkeypatch.setattr(
         time_ds,
-        "_tasks_cache",
-        {"Crypto/D": dict(test_length=273, terms={"short": 30})},
+        "_tasks",
+        lambda: {"Crypto/D": dict(test_length=273, terms={"short": 30})},
     )
     long = Dataset.get_instance(dataset_name="Crypto/D", term="long")
     short = Dataset.get_instance(dataset_name="Crypto/D", term="short")
@@ -47,8 +47,8 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     f = _write_arrow(tmp_path / "data-00000-of-00001.arrow", [a.tolist()], "D")
     monkeypatch.setattr(
         time_ds,
-        "_tasks_cache",
-        {"Crypto/D": dict(test_length=273, terms={"short": 30})},
+        "_tasks",
+        lambda: {"Crypto/D": dict(test_length=273, terms={"short": 30})},
     )
     monkeypatch.setattr(Dataset, "_snapshot", lambda self: [f])
     data = Dataset.get_instance(dataset_name="Crypto/D", term="short").get_data()
