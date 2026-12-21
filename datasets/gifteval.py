@@ -88,7 +88,6 @@ Data contract output mirrors :mod:`datasets.monash`.
 
 import csv
 import math
-import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -97,7 +96,11 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_constants import gluonts_seasonality
+from benchmark_utils.forecasting_constants import (
+    _NORMALIZE_BASE,
+    _PANDAS_ALIAS_RE,
+    gluonts_seasonality,
+)
 from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
     GLUONTS_METRICS,
@@ -123,11 +126,6 @@ M4_PRED_LENGTH_MAP: dict[str, int] = {
     "A": 6, "Y": 6, "Q": 8, "M": 18, "W": 13, "D": 14, "H": 48,
 }  # fmt: skip
 GIFT_EVAL_TERM_MULTIPLIER = {"short": 1, "medium": 10, "long": 15}
-# Current pandas spellings of the map's base units.
-_BASE_ALIAS = {
-    "YE": "Y", "YS": "Y", "AS": "Y", "QE": "Q", "QS": "Q",
-    "ME": "M", "MS": "M", "min": "T", "MIN": "T",
-}  # fmt: skip
 
 
 def gift_eval_prediction_length(freq: str, term: str, dataset_name: str = "") -> int:
@@ -143,8 +141,8 @@ def gift_eval_prediction_length(freq: str, term: str, dataset_name: str = "") ->
     pred_length_map = (
         M4_PRED_LENGTH_MAP if "m4" in dataset_name else GIFT_EVAL_PRED_LENGTH_MAP
     )
-    head = re.match(r"\d*([A-Za-z]*)", freq.split("-")[0]).group(1)
-    head = _BASE_ALIAS.get(head, head)
+    m = _PANDAS_ALIAS_RE.match(freq.split("-", 1)[0])
+    head = _NORMALIZE_BASE.get(m.group(2), m.group(2)) if m else ""
     base = pred_length_map.get(freq) or pred_length_map.get(head, 48)
     return base * GIFT_EVAL_TERM_MULTIPLIER[term]
 
