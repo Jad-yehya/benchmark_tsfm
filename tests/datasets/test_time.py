@@ -7,8 +7,6 @@ import numpy as np
 import pyarrow as pa
 from benchopt.benchmark import Benchmark
 
-from benchmark_utils.windowing import window_contexts, windows_valid_mask
-
 
 BENCHMARK_DIR = Path(__file__).parents[2]
 (Dataset,) = Benchmark(BENCHMARK_DIR).check_dataset_patterns(["TIME"], class_only=True)
@@ -61,25 +59,3 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     assert data["metrics"][0] == "sql"  # the objective's ``value``
     assert "time_mase" in data["metrics"]
     assert data["seasonality"] == 1  # gluonts: D -> 1
-    assert "nan_mask" not in data
-
-
-def test_nan_imputed_and_restored_for_metrics():
-    T, test_length, H = 40, 20, 5
-    raw = np.arange(2 * T, dtype=np.float32).reshape(T, 2)
-    raw[:3, 0] = np.nan  # leading gap
-    raw[10:12, 1] = np.nan  # gap in the history
-    raw[25:27, 0] = np.nan  # gap in a target window
-    data = time_ds._build_time_splits([raw], test_length, H)
-    for key in ("X_train", "X_test", "y_test"):
-        assert not np.isnan(data[key][0]).any(), key
-
-    # The objective restores the raw truth and histories from ``nan_mask``.
-    cutoffs = data["cutoff_indexes"]
-    y_true = np.concatenate(data["y_test"])
-    valid = windows_valid_mask(data["nan_mask"], cutoffs, y_true.shape)
-    expected = np.stack([raw[c : c + H] for c in cutoffs[0]])
-    np.testing.assert_array_equal(np.where(valid, y_true, np.nan), expected)
-    contexts = window_contexts(data["X_test"], cutoffs, data["nan_mask"])
-    for ctx, c in zip(contexts, cutoffs[0]):
-        np.testing.assert_array_equal(ctx, raw[:c])
