@@ -110,7 +110,7 @@ def autogluon_seasonality(freq_alias: str) -> int:
     1 if the division is not exact or the alias unknown."""
     offset = to_offset(_modern_freq(freq_alias))
     # Drop the anchor and the start/end suffix: QS-OCT, ME, YE-DEC, ...
-    alias = offset.name.split("-")[0].rstrip("ESe")
+    alias = offset.rule_code.split("-")[0].rstrip("ESe")
     alias = {"BM": "M"}.get(alias, alias)
     seasonality, remainder = divmod(_AUTOGLUON_SEASONALITIES.get(alias, 1), offset.n)
     return seasonality if not remainder else 1
@@ -129,7 +129,7 @@ def gluonts_seasonality(freq: str) -> int:
     """
     offset = to_offset(_modern_freq(freq))
     # gluonts' norm_freq_str: drop the anchor, start-anchored -> end ("MS" -> "ME").
-    name = offset.name.split("-")[0]
+    name = offset.rule_code.split("-")[0]
     if len(name) >= 2 and name.endswith("S"):
         name = name[:-1] + "E"
     seasonality, remainder = divmod(_GLUONTS_SEASONALITIES.get(name, 1), offset.n)
