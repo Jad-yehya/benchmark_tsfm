@@ -30,7 +30,8 @@ from sklearn.metrics import (
 )
 
 from benchmark_utils.outputs import ForecastOutput
-from benchmark_utils.eval_protocols import PROTOCOLS, QUANTILE_LEVELS, Protocol
+from benchmark_utils.eval_protocols import PROTOCOLS, Protocol
+from benchmark_utils.forecasting_constants import CANONICAL_QUANTILE_LEVELS
 
 # sklearn accepts int (0/1) for zero_division at runtime, but its stub only
 # types the str sentinel "warn"; typing the value as Any keeps pyright happy.
@@ -384,7 +385,7 @@ def mcis(
 # ``Protocol`` in :mod:`benchmark_utils.eval_protocols`.
 # ---------------------------------------------------------------------------
 
-_MEDIAN = QUANTILE_LEVELS.index(0.5)
+_MEDIAN = CANONICAL_QUANTILE_LEVELS.index(0.5)
 
 
 def _level_columns(forecast: ForecastOutput, label: str):
@@ -404,14 +405,14 @@ def _level_columns(forecast: ForecastOutput, label: str):
     quants = forecast.quantiles[0]
     levels = np.asarray(forecast.quantile_levels, dtype=np.float64)
     if levels.shape == (1,) and abs(levels[0] - 0.5) <= 1e-6:
-        return quants, [0] * len(QUANTILE_LEVELS)
+        return quants, [0] * len(CANONICAL_QUANTILE_LEVELS)
     cols = []
-    for q in QUANTILE_LEVELS:
+    for q in CANONICAL_QUANTILE_LEVELS:
         match = np.flatnonzero(np.abs(levels - q) <= 1e-6)
         if match.size != 1:
             raise ValueError(
                 f"{label} metrics need the quantile levels "
-                f"{QUANTILE_LEVELS} (or a median-only point forecast); "
+                f"{CANONICAL_QUANTILE_LEVELS} (or a median-only point forecast); "
                 f"level {q} is missing from the forecast's {levels.tolist()}."
             )
         cols.append(int(match[0]))
@@ -440,7 +441,7 @@ class _Inputs:
             self.valid = ~np.isnan(self.gt)
 
     def quantile(self, k: int) -> np.ndarray:
-        """(M, H, C) float64 forecast of level ``QUANTILE_LEVELS[k]``."""
+        """(M, H, C) float64 forecast of level ``CANONICAL_QUANTILE_LEVELS[k]``."""
         return self.quants[..., self.cols[k]].astype(np.float64)
 
     def forecast_is_finite(self) -> bool:
@@ -504,7 +505,7 @@ def _quantile_losses(inp):
     """One (M, H, C) array of ``QL_q = 2 pinball_q`` per level."""
     return [
         2 * _pinball_loss(inp.gt, inp.quantile(k), q)
-        for k, q in enumerate(QUANTILE_LEVELS)
+        for k, q in enumerate(CANONICAL_QUANTILE_LEVELS)
     ]
 
 

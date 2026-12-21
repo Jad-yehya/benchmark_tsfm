@@ -45,7 +45,6 @@ from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_constants import (
     FORECASTING_METRICS,
     autogluon_seasonality,
-    from_pandas,
 )
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
@@ -269,7 +268,6 @@ class Dataset(BaseDataset):
         # whole config (FEV groups by freq at the directory level for
         # nested configs, and flat configs are single-freq).
         inferred_freq = _infer_freq(df.iloc[0]["timestamp"])
-        canonical_freq, _, _ = from_pandas(inferred_freq)
 
         pred_len = self.prediction_length or task["horizon"]
         n_windows = self.n_windows or task["num_windows"]
@@ -316,7 +314,7 @@ class Dataset(BaseDataset):
             # fev_sql first: benchopt reports the first metric as ``value``.
             metrics=["fev_sql", "fev_mase", "fev_wql", *FORECASTING_METRICS],
             prediction_length=pred_len,
-            freq=canonical_freq,
+            freq=inferred_freq,
             seasonality=task["seasonality"],
             baseline_seasonality=_baseline_seasonality(
                 task["seasonality"], inferred_freq

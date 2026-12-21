@@ -25,14 +25,11 @@ from benchopt import BaseSolver
 from scipy.stats import norm
 
 from benchmark_utils.adapters.base import BaseTSFMAdapter
+from benchmark_utils.forecasting_constants import CANONICAL_QUANTILE_LEVELS
 from benchmark_utils.inputs import ForecastInput
 from benchmark_utils.outputs import ForecastOutput
 
 SUPPORTED_TASKS = {"forecasting"}
-
-# GIFT-Eval leaderboard distributional metrics (gluonts
-# MeanWeightedSumQuantileLoss) use a 0.1..0.9 fan.
-QUANTILE_LEVELS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 
 
 class _SeasonalNaiveForecaster(BaseTSFMAdapter):
@@ -50,7 +47,7 @@ class _SeasonalNaiveForecaster(BaseTSFMAdapter):
         self.prediction_length = prediction_length
         self.season_length = season_length
         self.context_length = context_length
-        levels = np.asarray(QUANTILE_LEVELS)
+        levels = np.asarray(CANONICAL_QUANTILE_LEVELS)
         # statsforecast native CI half-width: the interval of width
         # round(200 * (max(q, 1-q) - 0.5)) percent around the mean is the
         # normal quantile at max(q, 1-q); quantiles below 0.5 take the lo
@@ -63,9 +60,8 @@ class _SeasonalNaiveForecaster(BaseTSFMAdapter):
         for series, cutoffs in zip(x.x, x.cutoff_indexes):
             series = np.asarray(series)
             C = series.shape[1] if series.ndim == 2 else 1
-            fan = np.empty(
-                (len(cutoffs), self.prediction_length, C, len(QUANTILE_LEVELS))
-            )
+            n_levels = len(CANONICAL_QUANTILE_LEVELS)
+            fan = np.empty((len(cutoffs), self.prediction_length, C, n_levels))
             for k, cutoff in enumerate(cutoffs):
                 hist = series[:cutoff]
                 if self.context_length is not None:
@@ -91,7 +87,9 @@ class _SeasonalNaiveForecaster(BaseTSFMAdapter):
                     + self._sign * self._z[None, None, :] * sigma_h[:, :, None]
                 )
             quantiles.append(fan)
-        return ForecastOutput(quantiles=quantiles, quantile_levels=QUANTILE_LEVELS)
+        return ForecastOutput(
+            quantiles=quantiles, quantile_levels=CANONICAL_QUANTILE_LEVELS
+        )
 
 
 class Solver(BaseSolver):

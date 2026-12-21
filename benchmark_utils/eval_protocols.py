@@ -121,11 +121,7 @@ Known deviations
   upstream run at the float32 rounding level (~1e-7 relative).
 """
 
-import re
 from dataclasses import dataclass
-
-# The quantile levels every protocol scores.
-QUANTILE_LEVELS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 
 
 # ---------------------------------------------------------------------------
@@ -224,53 +220,3 @@ PROTOCOLS = {
 def protocol_metric_names(protocol: str) -> "tuple[str, ...]":
     """Registered metric names of ``protocol``, primary metric first."""
     return tuple(f"{protocol}_{name}" for name, _ in PROTOCOLS[protocol].metrics)
-
-
-# ---------------------------------------------------------------------------
-# Seasonality — gluonts 0.15.1 ``get_seasonality``, used by GIFT-Eval, BOOM
-# and TIME for the MASE lag. gluonts isn't a dependency here, and pandas 3
-# no longer parses legacy aliases ("5T", "H", "M", "Q"), so this is a port
-# of ``get_seasonality`` + ``norm_freq_str`` on top of pandas 2.2+ offset
-# names. It differs from ``forecasting_constants.from_pandas``: D, W → 1.
-# ---------------------------------------------------------------------------
-_GLUONTS_SEASONALITIES = {
-    "S": 3600, "s": 3600,
-    "T": 1440, "min": 1440,
-    "H": 24, "h": 24,
-    "D": 1,
-    "W": 1,
-    "M": 12, "ME": 12,
-    "B": 5,
-    "Q": 4, "QE": 4,
-}  # fmt: skip
-
-# "<multiple><unit>[-<anchor>]", e.g. "15T", "W-SUN", "QS-OCT".
-_FREQ_RE = re.compile(r"^(\d*)([A-Za-z]+)(?:-\w+)?$")
-
-# Legacy / alternative spellings → the pandas >= 2.2 ``offset.name`` base.
-_PANDAS_OFFSET_NAME = {
-    "T": "min", "H": "h", "S": "s", "L": "ms", "U": "us", "N": "ns",
-    "M": "ME", "Q": "QE", "Y": "YE", "A": "YE",
-    "BM": "BME", "BQ": "BQE", "BY": "BYE", "BA": "BYE",
-    "AS": "YS", "BAS": "BYS",
-}  # fmt: skip
-
-
-def gluonts_seasonality(freq: str) -> int:
-    """``gluonts.time_feature.get_seasonality(freq)`` (gluonts 0.15.1).
-
-    The base seasonality of the frequency's unit is divided by its
-    multiple ("15T" → 1440 // 15 = 96). If the multiple doesn't divide
-    it, or the unit is not in gluonts' table (e.g. yearly), it is 1.
-    """
-    m = _FREQ_RE.match(freq)
-    if not m:
-        raise ValueError(f"Cannot parse frequency {freq!r}.")
-    n = int(m.group(1)) if m.group(1) else 1
-    name = _PANDAS_OFFSET_NAME.get(m.group(2), m.group(2))
-    # norm_freq_str: the anchor is already dropped ("W-SUN" → "W"); map
-    # start-anchored units to their end-anchored twin ("MS" → "ME").
-    if len(name) >= 2 and name.endswith("S"):
-        name = name[:-1] + "E"
-    seasonality, remainder = divmod(_GLUONTS_SEASONALITIES.get(name, 1), n)
-    return 1 if remainder else seasonality

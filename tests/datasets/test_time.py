@@ -58,14 +58,4 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     assert data["y_test"][0].shape == (9, 30, 2)
     assert data["metrics"] == list(time_ds.TIME_METRIC_NAMES)
     assert data["metrics"][0] == "time_mase"  # the objective's ``value``
-    assert data["seasonality"] == 1  # gluonts: D -> 1 (from_pandas says 7)
-
-
-def test_gluonts_seasonality():
-    # gluonts 0.15.1 (pinned upstream) values for the freqs of the TIME
-    # configs; each equals the ``seasonality`` in upstream TIME-Output.
-    expected = {
-        "5T": 288, "10T": 144, "15T": 96, "20T": 72, "30T": 48, "H": 24,
-        "D": 1, "B": 5, "W": 1, "M": 12, "Q": 4,
-    }  # fmt: skip
-    assert {f: time_ds.gluonts_seasonality(f) for f in expected} == expected
+    assert data["seasonality"] == 1  # gluonts: D -> 1

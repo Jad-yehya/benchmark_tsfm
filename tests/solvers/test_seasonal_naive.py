@@ -4,7 +4,8 @@ import numpy as np
 from scipy.stats import norm
 
 from benchmark_utils.inputs import ForecastInput
-from solvers.seasonal_naive import QUANTILE_LEVELS, _SeasonalNaiveForecaster
+from benchmark_utils.forecasting_constants import CANONICAL_QUANTILE_LEVELS
+from solvers.seasonal_naive import _SeasonalNaiveForecaster
 
 
 def _fan(hist, prediction_length, season_length, cutoffs=None):
@@ -16,7 +17,7 @@ def _fan(hist, prediction_length, season_length, cutoffs=None):
         prediction_length=prediction_length, season_length=season_length
     )
     out = adapter.predict(ForecastInput(x=[hist], cutoff_indexes=cutoff_indexes))
-    assert out.quantile_levels == QUANTILE_LEVELS
+    assert out.quantile_levels == CANONICAL_QUANTILE_LEVELS
     return out.quantiles[0]  # (n_cutoffs, H, C, Q)
 
 

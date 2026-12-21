@@ -99,6 +99,23 @@ def from_pandas(freq_alias: str) -> tuple[str, int, int]:
     return freq_alias, max(1, seasonality // max(mult, 1)), default_h
 
 
+# Pre-2.2 pandas aliases, rejected by pandas 3.
+_LEGACY_FREQ = {
+    "A": "YE", "Y": "YE", "AS": "YS", "Q": "QE", "M": "ME",
+    "H": "h", "T": "min", "S": "s", "L": "ms", "U": "us", "N": "ns",
+    "BM": "BME", "BQ": "BQE", "BY": "BYE", "BA": "BYE", "BAS": "BYS",
+}  # fmt: skip
+_FREQ_RE = re.compile(r"^(\d*)([A-Za-z]+)(-\w+)?$")
+
+
+def _modern_freq(freq):
+    """``freq`` with a legacy base alias mapped to its current spelling."""
+    if m := _FREQ_RE.match(freq):
+        mult, base, anchor = m.groups()
+        freq = f"{mult}{_LEGACY_FREQ.get(base, base)}{anchor or ''}"
+    return freq
+
+
 # autogluon ``get_seasonality`` table, per pandas base alias.
 _AUTOGLUON_SEASONALITIES = {
     "Y": 1, "Q": 4, "M": 12, "SM": 24, "W": 1, "D": 7, "B": 5,
@@ -109,93 +126,33 @@ _AUTOGLUON_SEASONALITIES = {
 def autogluon_seasonality(freq_alias: str) -> int:
     """autogluon's ``get_seasonality``: the table value over the multiplier,
     1 if the division is not exact or the alias unknown."""
-    offset = to_offset(freq_alias)
+    offset = to_offset(_modern_freq(freq_alias))
     # Drop the anchor and the start/end suffix: QS-OCT, ME, YE-DEC, ...
     alias = offset.name.split("-")[0].rstrip("ESe")
-    alias = {"H": "h", "T": "min", "A": "Y", "S": "s", "BM": "M"}.get(alias, alias)
+    alias = {"BM": "M"}.get(alias, alias)
     seasonality, remainder = divmod(_AUTOGLUON_SEASONALITIES.get(alias, 1), offset.n)
     return seasonality if not remainder else 1
 
 
-# ---------------------------------------------------------------------------
-# GIFT-Eval term resolution
-#
-# Mirrors the canonical table in the upstream time-series repo: prediction
-# length is a function of pandas freq, then scaled by a term multiplier
-# (short=1, medium=10, long=15). Used by datasets/gifteval.py so reported
-# numbers line up with the GIFT-Eval leaderboard.
-# ---------------------------------------------------------------------------
-
-GIFT_EVAL_PRED_LENGTH_MAP: dict[str, int] = {
-    "M":  12, "MS": 12,
-    "W":   8, "W-SUN": 8, "W-MON": 8,
-    "D":  30,
-    "H":  48, "6H": 48,
-    "T":  48, "5T": 48, "10T": 48, "15T": 48, "30T": 48,
-    "S":  60, "4S": 60,
-    "Q":   8, "Q-DEC": 8,
-    "A":   4, "A-DEC": 4,
-    "Y":   4,
-}
-
-# M4-competition horizons differ from the generic table; upstream
-# gift-eval selects this map whenever "m4" is in the dataset name.
-M4_PRED_LENGTH_MAP: dict[str, int] = {
-    "A": 6, "Y": 6,
-    "Q": 8,
-    "M": 18,
-    "W": 13,
-    "D": 14,
-    "H": 48,
-}
-
-GIFT_EVAL_TERM_MULTIPLIER: dict[str, int] = {
-    "short":  1,
-    "medium": 10,
-    "long":   15,
-}
-
-
-def gift_eval_prediction_length(
-    freq: str, term: str, dataset_name: str = ""
-) -> int:
-    """Resolve the GIFT-Eval prediction length for a (freq, term) pair.
-
-    ``freq`` is a pandas-style alias (e.g. ``"5T"``, ``"1H"``, ``"W-SUN"``).
-    Lookup falls back through: exact match → strip leading "1" multiplier
-    ("1H" → "H") → collapse any multi-X alias to its base X ("10S" → "S",
-    "30T" → "T") → default 48. ``term`` must be one of ``"short"``,
-    ``"medium"``, ``"long"``. When ``dataset_name`` contains "m4", the
-    M4-competition horizons are used, mirroring upstream gift-eval.
-    """
-    if term not in GIFT_EVAL_TERM_MULTIPLIER:
-        raise ValueError(
-            f"term must be one of {list(GIFT_EVAL_TERM_MULTIPLIER)}; got {term!r}"
-        )
-    pred_length_map = (
-        M4_PRED_LENGTH_MAP if "m4" in dataset_name
-        else GIFT_EVAL_PRED_LENGTH_MAP
-    )
-    base = pred_length_map.get(freq)
-    if base is None:
-        m = _PANDAS_ALIAS_RE.match(freq.split("-", 1)[0])
-        if m:
-            head = m.group(2)
-            # Normalize new pandas spellings ("QE"→"Q", "ME"→"M", ...)
-            # before falling back through the map.
-            head = _NORMALIZE_BASE.get(head, head)
-            base = pred_length_map.get(head)
-    if base is None:
-        base = 48
-    return base * GIFT_EVAL_TERM_MULTIPLIER[term]
-
-
-# Pre-2.2 pandas aliases, rejected by pandas 3.
-_LEGACY_FREQ = {
-    "A": "YE", "Y": "YE", "AS": "YS", "Q": "QE", "M": "ME",
-    "H": "h", "T": "min", "S": "s", "L": "ms", "U": "us", "N": "ns",
+# gluonts 0.15.1 ``DEFAULT_SEASONALITIES``, per pandas >= 2.2 offset name.
+_GLUONTS_SEASONALITIES = {
+    "s": 3600, "min": 1440, "h": 24, "D": 1, "W": 1, "ME": 12, "B": 5, "QE": 4,
 }  # fmt: skip
-_FREQ_RE = re.compile(r"^(\d*)([A-Za-z]+)(-\w+)?$")
+
+
+def gluonts_seasonality(freq: str) -> int:
+    """gluonts 0.15.1 ``get_seasonality``: the MASE lag of GIFT-Eval and TIME.
+
+    The table value over the multiplier ("15T" -> 96), 1 if the division is
+    not exact or the unit unknown (e.g. yearly). Raises on unparseable aliases.
+    """
+    offset = to_offset(_modern_freq(freq))
+    # gluonts' norm_freq_str: drop the anchor, start-anchored -> end ("MS" -> "ME").
+    name = offset.name.split("-")[0]
+    if len(name) >= 2 and name.endswith("S"):
+        name = name[:-1] + "E"
+    seasonality, remainder = divmod(_GLUONTS_SEASONALITIES.get(name, 1), offset.n)
+    return 1 if remainder else seasonality
 
 
 def safe_freq(freq):
@@ -207,9 +164,7 @@ def safe_freq(freq):
     """
     if not freq:
         return "h"
-    if m := _FREQ_RE.match(freq):
-        mult, base, anchor = m.groups()
-        freq = f"{mult}{_LEGACY_FREQ.get(base, base)}{anchor or ''}"
+    freq = _modern_freq(freq)
     try:
         to_offset(freq)
     except (ValueError, TypeError):

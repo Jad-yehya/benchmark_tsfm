@@ -2,11 +2,10 @@
 
 import pytest
 
-from benchmark_utils.eval_protocols import gluonts_seasonality
 from benchmark_utils.forecasting_constants import (
     from_aeon,
     from_pandas,
-    gift_eval_prediction_length,
+    gluonts_seasonality,
     safe_freq,
 )
 
@@ -25,8 +24,11 @@ from benchmark_utils.forecasting_constants import (
         ("T", 1440),
         ("S", 3600),
         # multipliers divide the seasonality, non-exact division → 1
-        ("15T", 96),
         ("5T", 288),
+        ("10T", 144),
+        ("15T", 96),
+        ("20T", 72),
+        ("30T", 48),
         ("6H", 4),
         ("7T", 1),
         ("10S", 360),
@@ -77,26 +79,6 @@ def test_from_pandas(alias, expected):
 )
 def test_from_aeon(word, expected):
     assert from_aeon(word) == expected
-
-
-def test_gift_eval_prediction_length_terms():
-    assert gift_eval_prediction_length("H", "short") == 48
-    assert gift_eval_prediction_length("5T", "medium") == 480
-    assert gift_eval_prediction_length("H", "long") == 720
-    # Multiplied aliases missing from the map fall back to their base.
-    assert gift_eval_prediction_length("20T", "short") == 48
-    with pytest.raises(ValueError):
-        gift_eval_prediction_length("H", "weekly")
-
-
-def test_gift_eval_prediction_length_m4():
-    # m4 datasets follow the M4-competition horizons, not the generic map.
-    assert gift_eval_prediction_length("A", "short", "m4_yearly/A") == 6
-    assert gift_eval_prediction_length("Q", "short", "m4_quarterly/Q") == 8
-    assert gift_eval_prediction_length("M", "short", "m4_monthly/M") == 18
-    assert gift_eval_prediction_length("W", "short", "m4_weekly/W") == 13
-    assert gift_eval_prediction_length("D", "short", "m4_daily/D") == 14
-    assert gift_eval_prediction_length("H", "short", "m4_hourly/H") == 48
 
 
 @pytest.mark.parametrize(

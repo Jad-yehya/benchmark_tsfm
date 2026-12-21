@@ -91,7 +91,7 @@ forecast's levels. A median-only forecaster (``Naive``,
 
 ``seasonality`` is ``gluonts.time_feature.get_seasonality(freq)``
 (gluonts 0.15.1, as upstream), via
-:func:`benchmark_utils.eval_protocols.gluonts_seasonality`. It is
+:func:`benchmark_utils.forecasting_constants.gluonts_seasonality`. It is
 not :func:`~benchmark_utils.forecasting_constants.from_pandas`'s value:
 ``D`` and ``W`` give 1, not 7 / 52. It is the scale's lag only. The
 ``SeasonalNaive`` solver uses its own ``season_length`` parameter and the
@@ -123,8 +123,8 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_constants import from_pandas
-from benchmark_utils.eval_protocols import gluonts_seasonality, protocol_metric_names
+from benchmark_utils.eval_protocols import protocol_metric_names
+from benchmark_utils.forecasting_constants import gluonts_seasonality
 
 
 # ---------------------------------------------------------------------------
@@ -399,10 +399,8 @@ class Dataset(BaseDataset):
         if table.num_rows == 0:
             raise ValueError(f"TIME dataset {self.dataset_name!r} returned 0 series.")
 
-        # Every series in a TIME config shares the same freq. Seasonality
-        # is gluonts' (as upstream), not ``from_pandas``'s.
+        # Every series in a TIME config shares the same freq.
         pandas_freq = table.column("freq")[0].as_py()
-        freq, _, _ = from_pandas(pandas_freq)
 
         pred_len = self.prediction_length
         if pred_len is None:
@@ -420,6 +418,6 @@ class Dataset(BaseDataset):
             task="forecasting",
             metrics=list(TIME_METRIC_NAMES),
             prediction_length=pred_len,
-            freq=freq,
+            freq=pandas_freq,
             seasonality=gluonts_seasonality(pandas_freq),
         )
