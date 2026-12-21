@@ -15,9 +15,9 @@ unchanged. It is the reference only: production code must not use it.
 import numpy as np
 import pytest
 
-from benchmark_utils import metrics as M
 from benchmark_utils.forecasting_metrics import protocol_unit_values
 from benchmark_utils.outputs import ForecastOutput
+from tests.dataset_protocols import METRICS, PROTOCOLS
 
 # Upstream's nanmean over an all-NaN MAPE cell warns; that's expected.
 pytestmark = pytest.mark.filterwarnings("ignore:Mean of empty slice:RuntimeWarning")
@@ -231,12 +231,12 @@ def _assert_matches_upstream(series, cutoffs, quantiles, forecast, seasonality):
         *_upstream_inputs(series, cutoffs, quantiles), seasonality=seasonality
     )
     ours = {
-        k: protocol_unit_values("time", core, y_true, forecast)
+        k: protocol_unit_values(PROTOCOLS["time"], core, y_true, forecast)
         for k, core in CORE.items()
     }
     ours["RMSE"] = np.sqrt(ours["MSE"])
     ours["MASE"] = protocol_unit_values(
-        "time", "mase", y_true, forecast, contexts, seasonality
+        PROTOCOLS["time"], "mase", y_true, forecast, contexts, seasonality
     )
     for key, ref_cells in ref.items():
         np.testing.assert_allclose(
@@ -247,7 +247,7 @@ def _assert_matches_upstream(series, cutoffs, quantiles, forecast, seasonality):
             equal_nan=True,
             err_msg=key,
         )
-        ours_task = M.ALL_METRICS[NAMES[key]](
+        ours_task = METRICS[NAMES[key]](
             y_true, forecast, contexts=contexts, seasonality=seasonality
         )
         np.testing.assert_allclose(

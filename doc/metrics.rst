@@ -14,8 +14,9 @@ Every forecasting dataset reports the three tsradar metrics ``sql``, ``mase``
 and ``wql``, computed the same way on every dataset. ``sql`` comes first, so
 it is the ``value`` and ranks the leaderboard. GIFT-Eval, fev-bench and TIME
 also report parity metrics named ``<protocol>_<metric>``, which reproduce how
-each benchmark scores its own leaderboard. The code is in
-``benchmark_utils/forecasting_metrics.py``.
+each benchmark scores its own leaderboard. The engine and the tsradar metrics
+are in ``benchmark_utils/forecasting_metrics.py``. Each parity protocol is
+defined in its dataset file.
 
 Default metrics
 ~~~~~~~~~~~~~~~
@@ -102,8 +103,10 @@ TIME         gluonts rule               gluonts rule
 Parity protocols
 ~~~~~~~~~~~~~~~~
 
-Each benchmark is reproduced by one ``Protocol`` entry in ``PROTOCOLS``. The
-parity metrics appear only on their own benchmark.
+Each benchmark is reproduced by one ``Protocol``, the ``PROTOCOL`` of its
+dataset file. The dataset returns it as ``protocol`` in ``get_data``, and the
+objective reports its metrics after the tsradar ones. So the parity metrics
+appear only on their own benchmark.
 
 ========= =========== ============================================== ===================
 Protocol  Benchmark   Upstream code                                  Metrics
@@ -118,7 +121,7 @@ time      TIME        github.com/zqiao11/TIME at ``6d3ba115``,       mase, crps,
                       and ``compute_local_leaderboard.py``           smape, mape
 ========= =========== ============================================== ===================
 
-Each metric is registered as ``<protocol>_<metric>``, e.g. ``fev_sql``.
+Each metric is reported as ``<protocol>_<metric>``, e.g. ``fev_sql``.
 
 The full commits are ``edcc51ad3c1f5db6148c31a5721788afdfb703dc`` for fev
 and ``6d3ba1150dfe8e551bc280cba2971bdb276f4f6b`` for TIME. ``crps`` is the
@@ -190,11 +193,12 @@ Known deviations
 Adding a metric or a protocol
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A core metric is one ``_Metric`` entry in ``_METRICS``. List it in the
-``tsradar`` protocol to make it a default, or in a parity protocol. Add its
-name to ``HIGHER_IS_BETTER`` if higher is better, and add a test. A new
-benchmark is one ``Protocol`` entry, one column of the knob table and a
-parity test against the upstream scorer.
+A core metric is one ``_Metric`` entry in ``_METRICS``. List it in
+``TSRADAR`` to make it a default, or in a parity protocol. Add its name to
+``HIGHER_IS_BETTER`` if higher is better, and add a test. A new benchmark is
+one ``PROTOCOL`` in its dataset file, with every knob set explicitly, one
+column of the knob table and a parity test against the upstream scorer. The
+``Protocol`` defaults are the tsradar settings.
 
 Classification
 --------------

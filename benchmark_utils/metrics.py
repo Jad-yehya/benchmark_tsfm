@@ -23,7 +23,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from benchmark_utils.forecasting_metrics import FORECASTING_METRICS, PROTOCOL_METRICS
+from benchmark_utils.forecasting_metrics import FORECASTING_METRICS
 
 # sklearn accepts int (0/1) for zero_division at runtime, but its stub only
 # types the str sentinel "warn"; typing the value as Any keeps pyright happy.
@@ -396,7 +396,6 @@ ALL_METRICS = {
     **CLASSIFICATION_METRICS,
     **AD_METRICS,
     **EVENT_METRICS,
-    **PROTOCOL_METRICS,
 }
 
 # ---------------------------------------------------------------------------

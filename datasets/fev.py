@@ -45,7 +45,7 @@ from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_constants import autogluon_seasonality
 from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    protocol_metric_names,
+    Protocol,
 )
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
@@ -173,6 +173,17 @@ def _static_covariates(df, cols) -> "list[np.ndarray] | None":
         return None
     return list(np.stack([_encode(df[c])[0] for c in cols], axis=-1))
 
+
+
+# Scores as fev-bench does, with ``epsilon: 1.0`` on WAPE and WQL.
+PROTOCOL = Protocol(
+    name="fev",
+    metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"), ("wape", "nd")),
+    unit="window",
+    history_nan="pairwise",
+    short_history="undefined",
+    ratio_eps=1.0,
+)
 
 
 class Dataset(BaseDataset):
@@ -312,7 +323,8 @@ class Dataset(BaseDataset):
                 covariates=covariates,
             ),
             task=self.task,
-            metrics=[*FORECASTING_METRICS, *protocol_metric_names("fev")],
+            metrics=list(FORECASTING_METRICS),
+            protocol=PROTOCOL,
             prediction_length=pred_len,
             freq=inferred_freq,
             seasonality=task["seasonality"],

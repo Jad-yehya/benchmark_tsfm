@@ -27,7 +27,8 @@ from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    protocol_metric_names,
+    GLUONTS_METRICS,
+    Protocol,
 )
 from benchmark_utils.forecasting_constants import gluonts_seasonality
 from benchmark_utils.windowing import build_forecasting_data
@@ -148,6 +149,17 @@ def _target_to_series(target) -> "list[np.ndarray]":
     return series_list
 
 
+# Scores as TIME's ``compute_per_window_metrics_from_quantiles`` does.
+PROTOCOL = Protocol(
+    name="time",
+    metrics=GLUONTS_METRICS,
+    unit="cell",
+    history_nan="collapse",
+    short_history="undefined",
+    ratio_eps=None,
+)
+
+
 class Dataset(BaseDataset):
     """TIME forecasting dataset (loaded from HF Real-TSF/TIME).
 
@@ -262,7 +274,8 @@ class Dataset(BaseDataset):
             ),
             covariates=Covariates(),  # TIME has no exogenous covariates
             task="forecasting",
-            metrics=[*FORECASTING_METRICS, *protocol_metric_names("time")],
+            metrics=list(FORECASTING_METRICS),
+            protocol=PROTOCOL,
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=gluonts_seasonality(pandas_freq),

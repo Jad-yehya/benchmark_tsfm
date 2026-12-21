@@ -16,18 +16,30 @@ from benchmark_utils.outputs import ForecastOutput
 
 @dataclass(frozen=True)
 class Protocol:
-    """How one benchmark scores forecasts. Its knobs are described in the doc."""
+    """How one benchmark scores forecasts. The defaults are tsradar's.
+
+    The knobs are described in
+    https://benchopt.github.io/tsradar/metrics.html#parity-protocols.
+    """
 
     name: str  # metric prefix
     # (exposed name, core metric in ``_METRICS``), primary first
     metrics: tuple
-    unit: str  # "all" | "window" | "cell" | "series"
+    unit: str = "series"  # "all" | "window" | "cell" | "series"
     history_nan: str = "pairwise"  # "pairwise" | "collapse"
-    short_history: str = "undefined"  # "lag1" | "undefined"
+    short_history: str = "lag1"  # "lag1" | "undefined"
     ratio_eps: "float | None" = None
 
 
-_GIFT_EVAL_METRICS = (
+# The default, reported the same way on every forecasting dataset. A dataset
+# that reproduces a benchmark also defines that benchmark's ``Protocol``, which
+# aligns each metric with the way the benchmark computes it.
+TSRADAR = Protocol(
+    name="tsradar", metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"))
+)
+
+# The metrics gluonts reports, scored by GIFT-Eval and TIME.
+GLUONTS_METRICS = (
     ("mase", "mase"),
     ("crps", "wql"),
     ("mae", "mae"),
@@ -37,41 +49,6 @@ _GIFT_EVAL_METRICS = (
     ("smape", "smape"),
     ("mape", "mape"),
 )
-
-PROTOCOLS = {
-    p.name: p
-    for p in (
-        Protocol(
-            name="tsradar",
-            metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql")),
-            unit="series",
-            short_history="lag1",
-        ),
-        Protocol(
-            name="gluonts",
-            metrics=_GIFT_EVAL_METRICS,
-            unit="all",
-            short_history="lag1",
-        ),
-        Protocol(
-            name="fev",
-            metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"), ("wape", "nd")),
-            unit="window",
-            ratio_eps=1.0,
-        ),
-        Protocol(
-            name="time",
-            metrics=_GIFT_EVAL_METRICS,
-            unit="cell",
-            history_nan="collapse",
-        ),
-    )
-}
-
-
-def protocol_metric_names(protocol: str) -> "tuple[str, ...]":
-    """Registered metric names of ``protocol``, primary metric first."""
-    return tuple(f"{protocol}_{name}" for name, _ in PROTOCOLS[protocol].metrics)
 
 
 _MEDIAN = CANONICAL_QUANTILE_LEVELS.index(0.5)
@@ -235,7 +212,8 @@ def _combine(units: _Units, values) -> float:
 
 
 def _unit_values(p, metric, name, inp, contexts, seasonality, units):
-    """(G, C) value of a core ``metric`` per unit (see :class:`_Units`)."""
+    """Compute ``metric`` once per unit of protocol ``p`` (one per window,
+    cell or series, or one in total), as a (n_units, C) array."""
     scale = None
     if metric.scaled:
         if contexts is None:
@@ -278,7 +256,7 @@ def _unit_values(p, metric, name, inp, contexts, seasonality, units):
 
 
 def protocol_unit_values(
-    protocol: str,
+    p: Protocol,
     metric: str,
     y_true,
     forecast: ForecastOutput,
@@ -287,7 +265,7 @@ def protocol_unit_values(
     row_index=None,
 ):
     """Per-unit (G, C) values of a core ``metric``, no invalid-forecast rule."""
-    p, name = PROTOCOLS[protocol], f"{protocol}_{metric}"
+    name = f"{p.name}_{metric}"
     inp = _Inputs(name, y_true, forecast)
     units = _Units(p.unit, inp.gt.shape[0], row_index, name)
     return _unit_values(p, _METRICS[metric], name, inp, contexts, seasonality, units)
@@ -308,7 +286,7 @@ def _make_metric(p: Protocol, name: str, core: str):
             return float("nan")
         units = _Units(p.unit, inp.gt.shape[0], row_index, name)
         lag = seasonality
-        if p.name == "tsradar" and _METRICS[core].scaled:
+        if p == TSRADAR and _METRICS[core].scaled:
             lag = gluonts_seasonality(freq)
         values = _unit_values(p, _METRICS[core], name, inp, contexts, lag, units)
         return _combine(units, values)
@@ -318,14 +296,15 @@ def _make_metric(p: Protocol, name: str, core: str):
     return metric
 
 
-# tsradar metrics under bare names, the parity ones as ``<protocol>_<metric>``
+# tsradar metrics under bare names
 FORECASTING_METRICS = {
-    name: _make_metric(PROTOCOLS["tsradar"], name, core)
-    for name, core in PROTOCOLS["tsradar"].metrics
+    name: _make_metric(TSRADAR, name, core) for name, core in TSRADAR.metrics
 }
-PROTOCOL_METRICS = {
-    f"{p.name}_{exposed}": _make_metric(p, f"{p.name}_{exposed}", core)
-    for p in PROTOCOLS.values()
-    if p.name != "tsradar"
-    for exposed, core in p.metrics
-}
+
+
+def protocol_metrics(p: Protocol) -> dict:
+    """Metrics of a benchmark protocol, named ``<protocol>_<metric>``."""
+    return {
+        f"{p.name}_{exposed}": _make_metric(p, f"{p.name}_{exposed}", core)
+        for exposed, core in p.metrics
+    }

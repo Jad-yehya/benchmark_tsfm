@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 from benchopt import BaseObjective
 
+from benchmark_utils.forecasting_metrics import protocol_metrics
 from benchmark_utils.metrics import (  # noqa: F401  (re-exported)
     ALL_METRICS,
     HIGHER_IS_BETTER,
@@ -68,6 +69,7 @@ class Objective(BaseObjective):
         metrics,
         cutoff_indexes=None,
         covariates=None,
+        protocol=None,
         **meta,
     ):
         """Store the data returned by ``Dataset.get_data``.
@@ -99,6 +101,9 @@ class Objective(BaseObjective):
             Forecasting only: the cutoffs of each test series.
         covariates : Covariates, optional
             Forecasting only: static, past and future covariates.
+        protocol : Protocol, optional
+            Forecasting only: the benchmark protocol the dataset reproduces.
+            Its metrics are reported after ``metrics``.
         **meta
             Passed on to the solver: ``prediction_length`` and ``freq`` for
             forecasting, ``n_classes`` for classification and event
@@ -113,7 +118,9 @@ class Objective(BaseObjective):
         self.cutoff_indexes = cutoff_indexes
         self.covariates = covariates if covariates is not None else Covariates()
         self.task = task
-        self.metrics = metrics
+        self.metrics = {name: ALL_METRICS[name] for name in metrics}
+        if protocol is not None:
+            self.metrics |= protocol_metrics(protocol)
         self.meta = meta  # freq, prediction_length, n_classes, …
 
     # ------------------------------------------------------------------
@@ -217,12 +224,13 @@ class Objective(BaseObjective):
             freq=self.meta["freq"],
         )
         result = {
-            name: ALL_METRICS[name](y_true, forecast, **kwargs) for name in self.metrics
+            name: metric(y_true, forecast, **kwargs)
+            for name, metric in self.metrics.items()
         }
         result["leakage"] = 0.0
         result["predict_time"] = predict_time
         # benchopt monitors ``value``: the first metric.
-        result["value"] = result[self.metrics[0]]
+        result["value"] = result[next(iter(self.metrics))]
         return result
 
     # --- classification ------------------------------------------------
@@ -232,8 +240,8 @@ class Objective(BaseObjective):
         y_true = np.asarray(self.y_test)
 
         result = {}
-        for name in self.metrics:
-            result[name] = ALL_METRICS[name](y_true, y_pred)
+        for name, metric in self.metrics.items():
+            result[name] = metric(y_true, y_pred)
         return result
 
     # --- event detection -----------------------------------------------
@@ -243,8 +251,8 @@ class Objective(BaseObjective):
         preds = [np.asarray(model.predict(x)) for x in self.X_test]
 
         result = {}
-        for name in self.metrics:
-            result[name] = ALL_METRICS[name](self.y_test, preds)
+        for name, metric in self.metrics.items():
+            result[name] = metric(self.y_test, preds)
         return result
 
     # --- anomaly detection ---------------------------------------------
@@ -254,8 +262,8 @@ class Objective(BaseObjective):
         scores = [np.asarray(model.predict(x)) for x in self.X_test]
 
         result = {}
-        for name in self.metrics:
-            result[name] = ALL_METRICS[name](self.y_test, scores)
+        for name, metric in self.metrics.items():
+            result[name] = metric(self.y_test, scores)
         return result
 
     # ------------------------------------------------------------------

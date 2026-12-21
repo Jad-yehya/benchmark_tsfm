@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from benchmark_utils import metrics as M
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.outputs import ForecastOutput
@@ -24,6 +23,7 @@ from benchmark_utils.windowing import (
     window_row_index,
     windows_valid_mask,
 )
+from tests.dataset_protocols import METRICS, PROTOCOLS
 
 # Chronos-2's 21 levels, as float32 (so they only match within 1e-6).
 CHRONOS2_LEVELS = tuple(
@@ -144,7 +144,7 @@ def _inputs(case, quantiles=None):
 
 def _ours(case, names, quantiles=None):
     y_true, forecast, kwargs = _inputs(case, quantiles)
-    return {name: M.ALL_METRICS[name](y_true, forecast, **kwargs) for name in names}
+    return {name: METRICS[name](y_true, forecast, **kwargs) for name in names}
 
 
 def _assert_close(ours, expected):
@@ -199,7 +199,8 @@ def test_objective_passes_contexts_and_row_index():
         cutoff_indexes=cutoffs,
         covariates=Covariates(),
         task="forecasting",
-        metrics=list(expected),
+        metrics=[],
+        protocol=PROTOCOLS["gluonts"],
         prediction_length=H,
         freq="H",
         seasonality=case["seasonality"],
@@ -208,8 +209,9 @@ def test_objective_passes_contexts_and_row_index():
         quantiles=case["quantiles"], quantile_levels=case["levels"]
     )
     result = obj.evaluate_result(_Replay(forecast))
-    _assert_close(result, expected)
+    _assert_close(result, {k: v for k, v in expected.items() if k in result})
     assert result["value"] == result["gluonts_mase"]
+    assert "gluonts_crps" in result and "fev_sql" not in result
 
 
 def _point_forecast(point):
@@ -223,7 +225,7 @@ def _fev(name, y_true, forecast, seasonality, series_list, cutoffs, nan_masks=No
     if nan_masks is not None:
         valid = windows_valid_mask(nan_masks, cutoffs, y_true.shape)
         y_true = np.where(valid, y_true, np.nan)
-    return M.ALL_METRICS[f"fev_{name}"](
+    return METRICS[f"fev_{name}"](
         y_true,
         forecast,
         seasonality=seasonality,
@@ -257,7 +259,7 @@ def test_fev_metrics_skip_imputed_targets_and_history():
 
 
 def _tsradar(name, y_true, forecast, contexts, row_index, freq="D"):
-    return M.ALL_METRICS[name](
+    return METRICS[name](
         y_true, forecast, contexts=contexts, row_index=row_index, freq=freq
     )
 
@@ -311,9 +313,7 @@ def _one_window_per_series(seed, levels):
 def test_tsradar_mase_matches_time_mase_with_one_window_per_series():
     y_true, forecast, contexts, row_index = _one_window_per_series(0, NINE_LEVELS)
     ours = _tsradar("mase", y_true, forecast, contexts, row_index, freq="h")
-    time = M.ALL_METRICS["time_mase"](
-        y_true, forecast, contexts=contexts, seasonality=24
-    )
+    time = METRICS["time_mase"](y_true, forecast, contexts=contexts, seasonality=24)
     assert ours == pytest.approx(time, rel=1e-12)
 
 

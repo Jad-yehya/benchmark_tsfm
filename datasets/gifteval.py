@@ -100,7 +100,8 @@ from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_constants import gluonts_seasonality
 from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    protocol_metric_names,
+    GLUONTS_METRICS,
+    Protocol,
 )
 from benchmark_utils.windowing import build_forecasting_data
 
@@ -264,6 +265,17 @@ def _to_time_major(values: np.ndarray) -> np.ndarray:
     if values.ndim == 2:
         return values.T
     raise ValueError(f"Unsupported covariate shape: {values.shape}")
+
+
+# Scores as GIFT-Eval does: gluonts 0.15.1 ``evaluate_model(axis=None)``.
+PROTOCOL = Protocol(
+    name="gluonts",
+    metrics=GLUONTS_METRICS,
+    unit="all",
+    history_nan="pairwise",
+    short_history="lag1",
+    ratio_eps=None,
+)
 
 
 class Dataset(BaseDataset):
@@ -435,7 +447,8 @@ class Dataset(BaseDataset):
                 covariates=Covariates(hist_covars=past_covars_list or None),
             ),
             task=self.task,
-            metrics=[*FORECASTING_METRICS, *protocol_metric_names("gluonts")],
+            metrics=list(FORECASTING_METRICS),
+            protocol=PROTOCOL,
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=seasonality,
