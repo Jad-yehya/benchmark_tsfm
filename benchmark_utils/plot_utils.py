@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from benchmark_utils.elo import _find_baseline
-from benchmark_utils.metrics import is_higher_better
+from benchmark_utils.metrics import FORECASTING_METRICS, is_higher_better
 
 
 def _pairwise_wins(mat: np.ndarray) -> np.ndarray:
@@ -28,11 +28,7 @@ def _pairwise_wins(mat: np.ndarray) -> np.ndarray:
 TASKS = {
     "forecasting": (
         "Forecasting",
-        [
-            ("objective_sql", "rSQL"),
-            ("objective_mase", "rMASE"),
-            ("objective_wql", "rWQL"),
-        ],
+        [(f"objective_{name}", f"r{name.upper()}") for name in FORECASTING_METRICS],
         True,
     ),
     "classification": (
