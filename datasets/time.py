@@ -69,11 +69,11 @@ read directly with ``pyarrow``.
 
 Metrics (upstream parity)
 -------------------------
-Only upstream-exact metrics are reported, with a ``time_`` prefix so they
-are never confused with the repo's generic ``mase`` / ``crps``:
-``time_mase`` (first, so it is benchopt's ``value``), ``time_crps``,
-``time_mae``, ``time_mse``, ``time_rmse``, ``time_nd``, ``time_smape``
-and ``time_mape``. See :mod:`benchmark_utils.forecasting_metrics`. They port
+The default tsradar metrics come first (``sql`` is benchopt's ``value``).
+The upstream-exact parity metrics follow, with a ``time_`` prefix:
+``time_mase``, ``time_crps``, ``time_mae``, ``time_mse``, ``time_rmse``,
+``time_nd``, ``time_smape`` and ``time_mape``. See
+:mod:`benchmark_utils.forecasting_metrics`. They port
 ``compute_per_window_metrics_from_quantiles``
 (``src/timebench/evaluation/metrics.py``): one value per (series, window,
 variate) cell, then ``np.nanmean`` over all cells as in
@@ -123,7 +123,10 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_metrics import protocol_metric_names
+from benchmark_utils.forecasting_metrics import (
+    FORECASTING_METRICS,
+    protocol_metric_names,
+)
 from benchmark_utils.forecasting_constants import gluonts_seasonality
 
 
@@ -192,10 +195,6 @@ def _tasks() -> "dict[str, dict]":
             _download_task_yaml(yaml_path)
         _tasks_cache = _parse_task_yaml(yaml_path)
     return _tasks_cache
-
-
-# Upstream TIME metrics, MASE first so it is the objective's ``value``.
-TIME_METRIC_NAMES = protocol_metric_names("time")
 
 
 def _window_cutoffs(
@@ -416,7 +415,7 @@ class Dataset(BaseDataset):
             ),
             covariates=Covariates(),  # TIME has no exogenous covariates
             task="forecasting",
-            metrics=list(TIME_METRIC_NAMES),
+            metrics=[*FORECASTING_METRICS, *protocol_metric_names("time")],
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=gluonts_seasonality(pandas_freq),

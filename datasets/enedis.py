@@ -35,7 +35,7 @@ y_test          : List[np.ndarray (n_cutoffs, H, 1)]
 covariates      : Covariates                  hist_covars (T, 1) +
                                               future_covars (T, 2) per series
 task            : "forecasting"
-metrics         : ["mae", "mse", "mase", "smape"]
+metrics         : ["sql", "mase", "wql"]
 prediction_length : int
 freq            : str  ("30min", "6h", "D")
 seasonality     : int  (seasonal period used for MASE)
@@ -50,6 +50,7 @@ import fsspec  # noqa: F401
 from huggingface_hub import hf_hub_download  # noqa: F401
 
 from benchmark_utils.covariates import Covariates
+from benchmark_utils.forecasting_metrics import FORECASTING_METRICS
 
 _HF_PARQUET = (
     "hf://datasets/theforecastingcompany/enedis-with-holidays/"
@@ -172,7 +173,7 @@ class Dataset(BaseDataset):
             cutoff_indexes=[cutoffs],
             covariates=covariates,
             task=self.task,
-            metrics=["mae", "mse", "mase", "smape"],
+            metrics=list(FORECASTING_METRICS),
             prediction_length=pred_len,
             freq=self.freq,
             seasonality=_SEASONALITY[self.freq],

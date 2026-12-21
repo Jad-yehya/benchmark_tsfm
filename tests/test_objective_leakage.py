@@ -60,9 +60,10 @@ def objective():
         X_test=X,
         y_test=y_test,
         task="forecasting",
-        metrics=["mae", "mse"],
+        metrics=["sql", "mase"],
         cutoff_indexes=cutoffs,
         prediction_length=H,
+        freq="D",
     )
     return obj
 
@@ -70,13 +71,13 @@ def objective():
 def test_clean_model_scored_normally(objective):
     result = objective.evaluate_result(_Clean())
     assert result["leakage"] == 0.0
-    assert np.isfinite(result["mae"])
-    assert np.isfinite(result["mse"])
+    assert np.isfinite(result["sql"])
+    assert np.isfinite(result["mase"])
 
 
 def test_leaky_model_is_disqualified(objective):
     result = objective.evaluate_result(_Leaky())
     assert result["leakage"] == 1.0
-    assert result["mae"] == float("inf")
-    assert result["mse"] == float("inf")
+    assert result["sql"] == float("inf")
+    assert result["mase"] == float("inf")
     assert result["value"] == float("inf")

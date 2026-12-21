@@ -1,5 +1,5 @@
-"""Shared forecasting constants: frequency / seasonality tables, metrics
-and the canonical quantile levels.
+"""Shared forecasting constants: frequency / seasonality tables and the
+canonical quantile levels.
 
 Two sources name frequencies differently:
   - aeon (used by Monash) uses words: "yearly", "weekly", "minutely", ...
@@ -14,13 +14,6 @@ import re
 import warnings
 
 from pandas.tseries.frequencies import to_offset
-
-# Metrics reported by every forecasting dataset (names from
-# benchmark_utils.metrics.ALL_METRICS).
-FORECASTING_METRICS = (
-    "mae", "mse", "rmse", "mase", "smape",
-    "crps", "wql", "mcis", "pinball", "skill_score_ratio",
-)
 
 # Quantile levels the GIFT-Eval evaluator scores on; solvers whose native
 # fan is wider slice their output to this tuple, so band metrics stay

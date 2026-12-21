@@ -4,7 +4,13 @@ import numpy as np
 import pytest
 
 from benchmark_utils.covariates import Covariates
-from benchmark_utils.windowing import build_forecasting_data, impute_nan
+from benchmark_utils.windowing import (
+    build_forecasting_data,
+    impute_nan,
+    window_contexts,
+    window_row_index,
+    windows_valid_mask,
+)
 
 
 def _series(T):
@@ -145,3 +151,26 @@ def test_impute_nan_flat_fills_from_the_history():
     np.testing.assert_allclose(
         impute_nan(series, history_end=1), [[0.0], [2.0], [2.0], [4.0]]
     )
+
+
+def test_windows_valid_mask():
+    nan_masks = [np.array([[0, 0], [0, 0], [0, 0], [1, 0], [0, 1]], dtype=bool)]
+    cutoffs = [[3, 4]]
+    # H=1: window 0 covers index 3, window 1 covers 4, channel by channel
+    mask = windows_valid_mask(nan_masks, cutoffs, (2, 1, 2))
+    np.testing.assert_array_equal(mask, [[[False, True]], [[True, False]]])
+
+
+def test_window_row_index_counts_windows_from_the_end():
+    # unsorted cutoffs: the latest cutoff is the last window (0)
+    np.testing.assert_array_equal(
+        window_row_index([[5, 3, 4], [7]]), [[0, 0], [0, 2], [0, 1], [1, 0]]
+    )
+
+
+def test_window_contexts_restore_imputed_nan():
+    series_list = [np.array([[1.0], [0.0], [3.0]])]
+    nan_masks = [np.array([[False], [True], [False]])]
+    (ctx,) = window_contexts(series_list, [[3]], nan_masks)
+    np.testing.assert_array_equal(ctx[:, 0], [1.0, np.nan, 3.0])
+    assert series_list[0][1, 0] == 0.0  # the series itself is untouched

@@ -97,9 +97,10 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_constants import (
+from benchmark_utils.forecasting_constants import gluonts_seasonality
+from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    gluonts_seasonality,
+    protocol_metric_names,
 )
 from benchmark_utils.windowing import build_forecasting_data
 
@@ -435,7 +436,7 @@ class Dataset(BaseDataset):
                 covariates=Covariates(hist_covars=past_covars_list or None),
             ),
             task=self.task,
-            metrics=list(FORECASTING_METRICS),
+            metrics=[*FORECASTING_METRICS, *protocol_metric_names("gluonts")],
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=seasonality,

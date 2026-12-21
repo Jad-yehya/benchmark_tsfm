@@ -42,9 +42,10 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_constants import (
+from benchmark_utils.forecasting_constants import autogluon_seasonality
+from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    autogluon_seasonality,
+    protocol_metric_names,
 )
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
@@ -311,8 +312,7 @@ class Dataset(BaseDataset):
                 covariates=covariates,
             ),
             task=self.task,
-            # fev_sql first: benchopt reports the first metric as ``value``.
-            metrics=["fev_sql", "fev_mase", "fev_wql", *FORECASTING_METRICS],
+            metrics=[*FORECASTING_METRICS, *protocol_metric_names("fev")],
             prediction_length=pred_len,
             freq=inferred_freq,
             seasonality=task["seasonality"],

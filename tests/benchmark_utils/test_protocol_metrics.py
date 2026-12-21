@@ -1,4 +1,4 @@
-"""Differential tests: ``gluonts_*`` and ``fev_*`` vs. the real upstream code.
+"""Forecasting metrics: tsradar averaging, and ``gluonts_*`` / ``fev_*`` vs. upstream.
 
 The expected values below were produced once by the real upstream scorers
 on the inputs built by :func:`make_case`: gluonts 0.15.1
@@ -9,6 +9,7 @@ package is a dependency, so they are hardcoded. ``time_*`` is checked
 against the vendored upstream function in ``test_time_metrics.py``.
 """
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -18,18 +19,11 @@ from benchmark_utils import metrics as M
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.outputs import ForecastOutput
-
-GLUONTS = [
-    "gluonts_mase",
-    "gluonts_crps",
-    "gluonts_mae",
-    "gluonts_mse",
-    "gluonts_rmse",
-    "gluonts_nd",
-    "gluonts_smape",
-    "gluonts_mape",
-]
-FEV = ["fev_sql", "fev_mase", "fev_wql", "fev_wape"]
+from benchmark_utils.windowing import (
+    window_contexts,
+    window_row_index,
+    windows_valid_mask,
+)
 
 # Chronos-2's 21 levels, as float32 (so they only match within 1e-6).
 CHRONOS2_LEVELS = tuple(
@@ -140,6 +134,7 @@ def _inputs(case, quantiles=None):
     kwargs = dict(
         contexts=[x[:c] for x, cs in zip(series, cutoffs) for c in cs],
         seasonality=case["seasonality"],
+        freq="h",
         row_index=[
             (i, len(cs) - 1 - j) for i, cs in enumerate(cutoffs) for j in range(len(cs))
         ],
@@ -164,7 +159,7 @@ def _assert_close(ours, expected):
 
 def test_matches_stored_reference():
     for case, expected in CASES:
-        _assert_close(_ours(case, GLUONTS + FEV), expected)
+        _assert_close(_ours(case, list(expected)), expected)
 
 
 def test_nan_forecast_is_nan_with_warning():
@@ -172,7 +167,7 @@ def test_nan_forecast_is_nan_with_warning():
     case, _ = CASES[1]
     quantiles = [q.copy() for q in case["quantiles"]]
     quantiles[1][0, 0, 0, :] = np.nan
-    for name in ("gluonts_mase", "fev_sql"):
+    for name in ("sql", "mase", "gluonts_mase", "fev_sql"):
         with pytest.warns(RuntimeWarning, match="NaN or inf"):
             value = _ours(case, [name], quantiles)[name]
         assert np.isnan(value)
@@ -204,7 +199,7 @@ def test_objective_passes_contexts_and_row_index():
         cutoff_indexes=cutoffs,
         covariates=Covariates(),
         task="forecasting",
-        metrics=FEV + GLUONTS,
+        metrics=list(expected),
         prediction_length=H,
         freq="H",
         seasonality=case["seasonality"],
@@ -214,4 +209,108 @@ def test_objective_passes_contexts_and_row_index():
     )
     result = obj.evaluate_result(_Replay(forecast))
     _assert_close(result, expected)
-    assert result["value"] == result["fev_sql"]
+    assert result["value"] == result["gluonts_mase"]
+
+
+def _point_forecast(point):
+    """Median-only ForecastOutput of the (M, H, C) ``point``."""
+    point = np.asarray(point, dtype=np.float64)
+    return ForecastOutput(quantiles=[point[..., None]], quantile_levels=[0.5])
+
+
+def _fev(name, y_true, forecast, seasonality, series_list, cutoffs, nan_masks=None):
+    """``fev_<name>`` called with the keywords the objective passes."""
+    if nan_masks is not None:
+        valid = windows_valid_mask(nan_masks, cutoffs, y_true.shape)
+        y_true = np.where(valid, y_true, np.nan)
+    return M.ALL_METRICS[f"fev_{name}"](
+        y_true,
+        forecast,
+        seasonality=seasonality,
+        contexts=window_contexts(series_list, cutoffs, nan_masks),
+        row_index=window_row_index(cutoffs),
+    )
+
+
+def test_fev_wql_floors_the_scale_at_one():
+    series_list = [np.zeros((3, 1))]
+    y_true = np.zeros((1, 1, 1))
+    forecast = _point_forecast(np.full((1, 1, 1), 0.5))
+    assert _fev("wql", y_true, forecast, 1, series_list, [[2]]) == pytest.approx(0.5)
+
+
+def test_fev_metrics_skip_imputed_targets_and_history():
+    # The series had a NaN at index 1 (history) and 4 (target), imputed
+    # to 0: the fev metrics score as if they were still missing.
+    series_list = [np.array([[1.0], [0.0], [3.0], [5.0], [0.0], [9.0]])]
+    nan_masks = [np.array([[False], [True], [False], [False], [True], [False]])]
+    cutoffs = [[4]]
+    y_true = series_list[0][4:][None]  # (1, 2, 1): imputed 0, then 9
+    forecast = _point_forecast(np.full_like(y_true, 7.0))
+    # scale: only |5 - 3| = 2 survives; target: only |9 - 7| = 2
+    for name in ("mase", "sql"):
+        value = _fev(name, y_true, forecast, 1, series_list, cutoffs, nan_masks)
+        assert value == pytest.approx(1.0)
+    # 2 * 0.5 * 2 / |9|
+    value = _fev("wql", y_true, forecast, 1, series_list, cutoffs, nan_masks)
+    assert value == pytest.approx(2.0 / 9.0)
+
+
+def _tsradar(name, y_true, forecast, contexts, row_index, freq="D"):
+    return M.ALL_METRICS[name](
+        y_true, forecast, contexts=contexts, row_index=row_index, freq=freq
+    )
+
+
+def test_tsradar_weighs_every_series_the_same():
+    # Series 0: one window, scale 1, |err| 3. Series 1: five windows, scale 2,
+    # |err| 1..5. Daily data: gluonts lag 1.
+    contexts = [np.arange(10.0)[:, None]] + [2 * np.arange(10.0)[:, None]] * 5
+    row_index = [(0, 0)] + [(1, k) for k in range(5)]
+    err = np.array([3.0, 1, 2, 3, 4, 5])
+    y_true = np.zeros((6, 2, 1))
+    forecast = _point_forecast(-err[:, None, None] * np.ones((6, 2, 1)))
+    expected = np.mean([3.0, np.mean(err[1:] / 2)])
+    assert _tsradar("mase", y_true, forecast, contexts, row_index) == pytest.approx(
+        expected
+    )
+
+
+def _one_window_per_series(seed, levels):
+    rng = np.random.default_rng(seed)
+    M_, H, C = 4, 6, 2
+    contexts = [rng.normal(size=(50, C)) for _ in range(M_)]
+    y_true = rng.normal(size=(M_, H, C))
+    quantiles = np.sort(rng.normal(size=(M_, H, C, len(levels))), axis=-1)
+    forecast = ForecastOutput(quantiles=[quantiles], quantile_levels=levels)
+    return y_true, forecast, contexts, [(i, 0) for i in range(M_)]
+
+
+def test_tsradar_mase_matches_time_mase_with_one_window_per_series():
+    y_true, forecast, contexts, row_index = _one_window_per_series(0, NINE_LEVELS)
+    ours = _tsradar("mase", y_true, forecast, contexts, row_index, freq="h")
+    time = M.ALL_METRICS["time_mase"](
+        y_true, forecast, contexts=contexts, seasonality=24
+    )
+    assert ours == pytest.approx(time, rel=1e-12)
+
+
+def test_tsradar_sql_equals_mase_for_a_median_only_forecast():
+    y_true, forecast, contexts, row_index = _one_window_per_series(1, (0.5,))
+    sql = _tsradar("sql", y_true, forecast, contexts, row_index)
+    assert sql == pytest.approx(_tsradar("mase", y_true, forecast, contexts, row_index))
+
+
+def test_tsradar_drops_zero_scale_cells_and_all_nan_series():
+    # Series 0: a constant-history window (zero scale) and a window with
+    # scale 1 and |err| 2. Series 1: all-NaN labels. Series 2: scale 1, |err| 4.
+    ramp, flat = np.arange(10.0)[:, None], np.ones((10, 1))
+    contexts = [flat, ramp, ramp, ramp]
+    row_index = [(0, 1), (0, 0), (1, 0), (2, 0)]
+    y_true = np.array([0.0, 0.0, np.nan, 0.0])[:, None, None]
+    forecast = _point_forecast(np.array([5.0, 2.0, 1.0, 4.0])[:, None, None])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for name in ("mase", "sql"):
+            value = _tsradar(name, y_true, forecast, contexts, row_index)
+            assert value == pytest.approx(3.0)

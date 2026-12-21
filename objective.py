@@ -211,40 +211,23 @@ class Objective(BaseObjective):
 
         # Imputed targets (``nan_mask``) are scored as missing.
         nan_masks = self.meta.get("nan_mask")
-        valid_mask = None
         if nan_masks:
-            valid_mask = windows_valid_mask(
-                nan_masks, self.cutoff_indexes, y_true.shape
-            )
-            y_true = np.where(valid_mask, y_true, np.nan)
+            valid = windows_valid_mask(nan_masks, self.cutoff_indexes, y_true.shape)
+            y_true = np.where(valid, y_true, np.nan)
 
-        # Per-row history ``x[:cutoff]``, NaN where imputed, aligned with
-        # the rows of ``y_true``. Metrics that scale by each window's own
-        # history (e.g. ``time_mase``, ``fev_mase``) read it.
-        contexts = window_contexts(self.X_test, self.cutoff_indexes, nan_masks)
-        # Per-row (series index, window index counted from the series end,
-        # 0 = last window). Metrics that score each window on its own
-        # (e.g. ``fev_*``) group rows by it; the others ignore it.
-        row_index = window_row_index(self.cutoff_indexes)
+        # Per-row history (NaN where imputed) and (series, window from the end).
         kwargs = dict(
-            y_train=self.X_train,
+            contexts=window_contexts(self.X_test, self.cutoff_indexes, nan_masks),
+            row_index=window_row_index(self.cutoff_indexes),
             seasonality=self.meta.get("seasonality", 1),
-            alpha=self.meta.get("mcis_alpha", 0.05),
-            series_list=self.X_test,
-            cutoff_indexes=self.cutoff_indexes,
-            nan_masks=nan_masks,
-            valid_mask=valid_mask,
-            contexts=contexts,
-            row_index=row_index,
+            freq=self.meta["freq"],
         )
         result = {
             name: ALL_METRICS[name](y_true, forecast, **kwargs) for name in self.metrics
         }
         result["leakage"] = 0.0
         result["predict_time"] = predict_time
-        # benchopt's stopping criterion monitors a single 'value' key; expose
-        # the primary requested metric under that name (mirrors the leakage
-        # path above, which sets value=inf as the worst possible score).
+        # benchopt monitors ``value``: the first metric.
         result["value"] = result[self.metrics[0]]
         return result
 

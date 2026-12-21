@@ -56,6 +56,6 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     assert data["cutoff_indexes"] == [[27 + 30 * w for w in range(9)]]
     assert data["X_train"][0].shape == (27, 2)
     assert data["y_test"][0].shape == (9, 30, 2)
-    assert data["metrics"] == list(time_ds.TIME_METRIC_NAMES)
-    assert data["metrics"][0] == "time_mase"  # the objective's ``value``
+    assert data["metrics"][0] == "sql"  # the objective's ``value``
+    assert "time_mase" in data["metrics"]
     assert data["seasonality"] == 1  # gluonts: D -> 1
