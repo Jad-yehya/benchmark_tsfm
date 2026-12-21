@@ -7,7 +7,7 @@ import numpy as np
 import pyarrow as pa
 from benchopt.benchmark import Benchmark
 
-from benchmark_utils.windowing import window_contexts, windows_valid_mask
+from benchmark_utils.windowing import forecast_metric_inputs
 
 
 BENCHMARK_DIR = Path(__file__).parents[2]
@@ -76,10 +76,10 @@ def test_nan_imputed_and_restored_for_metrics():
 
     # The objective restores the raw truth and histories from ``nan_mask``.
     cutoffs = data["cutoff_indexes"]
-    y_true = np.concatenate(data["y_test"])
-    valid = windows_valid_mask(data["nan_mask"], cutoffs, y_true.shape)
+    y_true, kwargs = forecast_metric_inputs(
+        data["X_test"], data["y_test"], cutoffs, data["nan_mask"]
+    )
     expected = np.stack([raw[c : c + H] for c in cutoffs[0]])
-    np.testing.assert_array_equal(np.where(valid, y_true, np.nan), expected)
-    contexts = window_contexts(data["X_test"], cutoffs, data["nan_mask"])
-    for ctx, c in zip(contexts, cutoffs[0]):
+    np.testing.assert_array_equal(y_true, expected)
+    for ctx, c in zip(kwargs["contexts"], cutoffs[0]):
         np.testing.assert_array_equal(ctx, raw[:c])

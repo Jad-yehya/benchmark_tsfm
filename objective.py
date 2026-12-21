@@ -21,9 +21,7 @@ from benchmark_utils.metrics import (  # noqa: F401  (re-exported)
     is_higher_better,
 )
 from benchmark_utils.windowing import (
-    window_contexts,
-    window_row_index,
-    windows_valid_mask,
+    forecast_metric_inputs,
 )
 
 
@@ -207,21 +205,12 @@ class Objective(BaseObjective):
 
         forecast = output.flatten()  # (M, H, C, Q)
 
-        # (M, H, C) targets, in the row order of the flattened forecast.
-        y_true = np.concatenate([np.asarray(yt) for yt in self.y_test], axis=0)
-
         # Imputed targets (``nan_mask``) are scored as missing.
-        nan_masks = self.meta.get("nan_mask")
-        if nan_masks:
-            valid = windows_valid_mask(nan_masks, self.cutoff_indexes, y_true.shape)
-            y_true = np.where(valid, y_true, np.nan)
-
-        # Per-row history (NaN where imputed) and (series, window from the end).
-        kwargs = dict(
-            contexts=window_contexts(self.X_test, self.cutoff_indexes, nan_masks),
-            row_index=window_row_index(self.cutoff_indexes),
-            seasonality=self.meta.get("seasonality", 1),
-            freq=self.meta["freq"],
+        y_true, kwargs = forecast_metric_inputs(
+            self.X_test, self.y_test, self.cutoff_indexes, self.meta.get("nan_mask")
+        )
+        kwargs |= dict(
+            seasonality=self.meta.get("seasonality", 1), freq=self.meta["freq"]
         )
         result = {
             name: metric(y_true, forecast, **kwargs)

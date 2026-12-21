@@ -18,11 +18,7 @@ import pytest
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.outputs import ForecastOutput
-from benchmark_utils.windowing import (
-    window_contexts,
-    window_row_index,
-    windows_valid_mask,
-)
+from benchmark_utils.windowing import forecast_metric_inputs
 from tests.dataset_protocols import METRICS, PROTOCOLS
 
 # Chronos-2's 21 levels, as float32 (so they only match within 1e-6).
@@ -72,6 +68,7 @@ def make_case(seed, n_variates, seasonality, levels):
     return dict(
         series=series,
         cutoffs=cutoffs,
+        y_test=[np.stack([x[c : c + H] for c in cs]) for x, cs in zip(series, cutoffs)],
         quantiles=quantiles,
         levels=levels,
         H=H,
@@ -122,23 +119,14 @@ CASES = [
 
 def _inputs(case, quantiles=None):
     """Objective-style inputs: (M, H, C) truth, forecast and metric kwargs."""
-    H = case["H"]
-    series, cutoffs = case["series"], case["cutoffs"]
-    y_true = np.concatenate(
-        [np.stack([x[c : c + H] for c in cs]) for x, cs in zip(series, cutoffs)]
+    y_true, kwargs = forecast_metric_inputs(
+        case["series"], case["y_test"], case["cutoffs"]
     )
     forecast = ForecastOutput(
         quantiles=case["quantiles"] if quantiles is None else quantiles,
         quantile_levels=case["levels"],
     )
-    kwargs = dict(
-        contexts=[x[:c] for x, cs in zip(series, cutoffs) for c in cs],
-        seasonality=case["seasonality"],
-        freq="h",
-        row_index=[
-            (i, len(cs) - 1 - j) for i, cs in enumerate(cutoffs) for j in range(len(cs))
-        ],
-    )
+    kwargs |= dict(seasonality=case["seasonality"], freq="h")
     return y_true, forecast, kwargs
 
 
@@ -195,7 +183,7 @@ def test_objective_passes_contexts_and_row_index():
         X_train=[x[: cs[0]] for x, cs in zip(series, cutoffs)],
         y_train=None,
         X_test=series,
-        y_test=[np.stack([x[c : c + H] for c in cs]) for x, cs in zip(series, cutoffs)],
+        y_test=case["y_test"],
         cutoff_indexes=cutoffs,
         covariates=Covariates(),
         task="forecasting",
@@ -222,16 +210,8 @@ def _point_forecast(point):
 
 def _fev(name, y_true, forecast, seasonality, series_list, cutoffs, nan_masks=None):
     """``fev_<name>`` called with the keywords the objective passes."""
-    if nan_masks is not None:
-        valid = windows_valid_mask(nan_masks, cutoffs, y_true.shape)
-        y_true = np.where(valid, y_true, np.nan)
-    return METRICS[f"fev_{name}"](
-        y_true,
-        forecast,
-        seasonality=seasonality,
-        contexts=window_contexts(series_list, cutoffs, nan_masks),
-        row_index=window_row_index(cutoffs),
-    )
+    y_true, kwargs = forecast_metric_inputs(series_list, [y_true], cutoffs, nan_masks)
+    return METRICS[f"fev_{name}"](y_true, forecast, seasonality=seasonality, **kwargs)
 
 
 def test_fev_wql_floors_the_scale_at_one():

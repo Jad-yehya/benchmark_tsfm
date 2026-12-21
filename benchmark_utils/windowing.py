@@ -73,21 +73,6 @@ def window_contexts(
     return contexts
 
 
-def windows_valid_mask(
-    nan_masks: List[np.ndarray],
-    cutoff_indexes: List[List[int]],
-    target_shape: Tuple[int, ...],
-) -> np.ndarray:
-    """(M, H, C) mask of the targets that were not imputed, in row order."""
-    valid = np.ones(target_shape, dtype=bool)
-    i = 0
-    for nan_mask, cutoffs in zip(nan_masks, cutoff_indexes):
-        for cutoff in cutoffs:
-            valid[i] = ~nan_mask[cutoff : cutoff + target_shape[1]]
-            i += 1
-    return valid
-
-
 def window_row_index(cutoff_indexes: List[List[int]]) -> np.ndarray:
     """(series index, window index counted from the series end, 0 = last
     window) of each window, flattened series-major then cutoff-minor.
@@ -104,6 +89,32 @@ def window_row_index(cutoff_indexes: List[List[int]]) -> np.ndarray:
         ],
         dtype=np.int64,
     ).reshape(-1, 2)
+
+
+def forecast_metric_inputs(
+    series_list: List[np.ndarray],
+    y_test: List[np.ndarray],
+    cutoff_indexes: List[List[int]],
+    nan_masks: Optional[List[np.ndarray]] = None,
+) -> Tuple[np.ndarray, dict]:
+    """What the forecasting metrics score, in the row order of the flattened
+    forecast: the (M, H, C) targets, NaN where ``nan_masks`` marks an imputed
+    value, and the ``contexts`` and ``row_index`` keywords."""
+    y_true = np.concatenate([np.asarray(y) for y in y_test], axis=0)
+    if nan_masks:
+        H = y_true.shape[1]
+        imputed = np.concatenate(
+            [
+                np.stack([mask[c : c + H] for c in cutoffs])
+                for mask, cutoffs in zip(nan_masks, cutoff_indexes)
+            ]
+        )
+        y_true = np.where(imputed, np.nan, y_true)
+    kwargs = dict(
+        contexts=window_contexts(series_list, cutoff_indexes, nan_masks),
+        row_index=window_row_index(cutoff_indexes),
+    )
+    return y_true, kwargs
 
 
 def windows_by_distance_to_end(

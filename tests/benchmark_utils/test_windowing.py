@@ -7,9 +7,9 @@ from benchmark_utils.covariates import Covariates
 from benchmark_utils.windowing import (
     build_forecasting_data,
     impute_nan,
+    forecast_metric_inputs,
     window_contexts,
     window_row_index,
-    windows_valid_mask,
 )
 
 
@@ -153,12 +153,17 @@ def test_impute_nan_flat_fills_from_the_history():
     )
 
 
-def test_windows_valid_mask():
+def test_forecast_metric_inputs_put_back_imputed_targets():
+    series = np.arange(10.0).reshape(5, 2)
     nan_masks = [np.array([[0, 0], [0, 0], [0, 0], [1, 0], [0, 1]], dtype=bool)]
     cutoffs = [[3, 4]]
     # H=1: window 0 covers index 3, window 1 covers 4, channel by channel
-    mask = windows_valid_mask(nan_masks, cutoffs, (2, 1, 2))
-    np.testing.assert_array_equal(mask, [[[False, True]], [[True, False]]])
+    y_true, kwargs = forecast_metric_inputs(
+        [series], [series[3:5, None]], cutoffs, nan_masks
+    )
+    np.testing.assert_array_equal(np.isnan(y_true), [[[True, False]], [[False, True]]])
+    np.testing.assert_array_equal(kwargs["row_index"], [[0, 1], [0, 0]])
+    assert [len(ctx) for ctx in kwargs["contexts"]] == [3, 4]
 
 
 def test_window_row_index_counts_windows_from_the_end():
