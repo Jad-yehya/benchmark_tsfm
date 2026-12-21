@@ -7,14 +7,15 @@ matches the rest of this benchmark's outputs (see ``objective.py``).
 
 Schema mapping (upstream CSV column → benchopt column):
 
-    model_name              → solver_name "Model[framework_version=...]"
+    model_name              → solver_name "Model[framework_version=...,
+                                          source=fev-bench]"
     task_name               → dataset_name "FEV[task=...,horizon=...,...]"
     training_time_s
         + inference_time_s  → time   (total wall-clock per cell)
-    SQL                     → objective_sql        (primary FEV metric)
-    MASE                    → objective_mase
-    WAPE                    → objective_wape
-    WQL                     → objective_wql
+    SQL                     → objective_fev_sql    (primary FEV metric)
+    MASE                    → objective_fev_mase
+    WAPE                    → objective_fev_wape
+    WQL                     → objective_fev_wql
     test_error              → objective_test_error
     training_time_s         → objective_training_time_s
     inference_time_s        → objective_inference_time_s
@@ -203,7 +204,10 @@ def to_benchopt_parquet(fev: pd.DataFrame) -> pd.DataFrame:
 
     framework_version = fev["framework_version"].astype("string").fillna("na")
     out["solver_name"] = (
-        fev["model_name"].astype(str) + "[framework_version=" + framework_version + "]"
+        fev["model_name"].astype(str)
+        + "[framework_version="
+        + framework_version
+        + ",source=fev-bench]"
     )
     out["solver_description"] = fev["model_name"].astype(str) + " (FEV-bench result)"
 
@@ -229,6 +233,7 @@ def to_benchopt_parquet(fev: pd.DataFrame) -> pd.DataFrame:
 
     out["p_solver_framework_version"] = framework_version
     out["p_solver_fev_version"] = fev["fev_version"].astype("string")
+    out["p_solver_source"] = "fev-bench"
 
     out["p_dataset_task_name"] = fev["task_name"].astype("string")
     out["p_dataset_dataset_config"] = fev["dataset_config"].astype("string")
@@ -252,11 +257,11 @@ def to_benchopt_parquet(fev: pd.DataFrame) -> pd.DataFrame:
         + fev["inference_time_s"].fillna(0).to_numpy()
     ).astype(np.float64)
 
-    # Metric columns (every key prefixed `objective_` to match benchopt).
-    out["objective_sql"] = fev["SQL"].astype(np.float64)
-    out["objective_mase"] = fev["MASE"].astype(np.float64)
-    out["objective_wape"] = fev["WAPE"].astype(np.float64)
-    out["objective_wql"] = fev["WQL"].astype(np.float64)
+    # fev protocol values, the same columns as our ``fev_*`` parity metrics.
+    out["objective_fev_sql"] = fev["SQL"].astype(np.float64)
+    out["objective_fev_mase"] = fev["MASE"].astype(np.float64)
+    out["objective_fev_wape"] = fev["WAPE"].astype(np.float64)
+    out["objective_fev_wql"] = fev["WQL"].astype(np.float64)
     out["objective_training_time_s"] = fev["training_time_s"].astype(np.float64)
     out["objective_inference_time_s"] = fev["inference_time_s"].astype(np.float64)
     out["objective_test_error"] = fev["test_error"].astype(np.float64)
