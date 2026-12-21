@@ -81,7 +81,7 @@ We replicate GIFT-Eval's prescribed test protocol: per-series windows
 at the end of each series. The
 ``prediction_length`` for a given (freq, term) follows GIFT-Eval's
 canonical ``base × multiplier`` rule via
-:func:`gift_eval_prediction_length`.
+``gift_eval_prediction_length``.
 
 Data contract output mirrors :mod:`datasets.monash`.
 """
@@ -281,7 +281,7 @@ class Dataset(BaseDataset):
         ``long``.
     prediction_length : int or None
         Explicit override. ``None`` → resolved from (freq, term) via
-        :func:`gift_eval_prediction_length`.
+        ``gift_eval_prediction_length``.
     n_windows : int or "gifteval"
         Number of rolling evaluation windows per series. The default
         ``"gifteval"`` follows the GIFT-Eval protocol:

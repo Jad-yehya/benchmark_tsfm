@@ -225,7 +225,7 @@ class _Inputs:
         self.quants, self.cols = _level_columns(forecast, protocol.name)
         self.gt = np.asarray(y_true, dtype=np.float64)  # (M, H, C)
         self.median = self.quantile(_MEDIAN)
-        with np.errstate(invalid="ignore"):
+        with np.errstate(invalid="ignore", over="ignore"):
             self.err = self.gt - self.median
         if protocol.missing == "nonfinite":
             self.valid = np.isfinite(self.gt)
