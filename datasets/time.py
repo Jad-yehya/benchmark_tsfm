@@ -12,8 +12,8 @@ The test split reproduces upstream ``Dataset.test_data`` (see
 the same for every term.
 
 Multivariate targets are transposed to ``(T, C)``, and every variate is a
-target. NaN are kept: solvers that cannot handle them fill them in.
-``seasonality`` is the gluonts rule, as upstream. The
+target. NaN are imputed and marked in ``nan_mask``, as in the other
+forecasting datasets. ``seasonality`` is the gluonts rule, as upstream. The
 ``time_*`` parity metrics and their evidence are in :ref:`forecasting-metrics`.
 """
 
@@ -30,6 +30,7 @@ from benchmark_utils.forecasting_metrics import (
     protocol_metric_names,
 )
 from benchmark_utils.forecasting_constants import gluonts_seasonality
+from benchmark_utils.windowing import impute_nan
 
 
 # Upstream datasets.yaml task table, pinned to TIME_CONFIG_SHA and cached by prepare.
@@ -132,10 +133,11 @@ def _build_time_splits(
     upstream TIME windows (see :func:`_window_cutoffs`).
 
     ``X_train`` is each series up to ``T - test_length``. Series with no
-    history before the test region are dropped. ``y_train`` is ``None``, as in
+    history before the test region are dropped. NaN are imputed and
+    marked in ``nan_mask``, and ``y_train`` is ``None``, as in
     :func:`benchmark_utils.windowing.build_forecasting_data`.
     """
-    X_train, X_test, cutoff_indexes, y_test = [], [], [], []
+    X_train, X_test, cutoff_indexes, y_test, nan_mask = [], [], [], [], []
     for ts in series:
         T = ts.shape[0]
         if T - test_length < 1:
@@ -143,6 +145,8 @@ def _build_time_splits(
         cutoffs = _window_cutoffs(
             T, test_length, prediction_length, 1 if debug else n_windows
         )
+        nan_mask.append(np.isnan(ts))
+        ts = impute_nan(ts, T - test_length)
         X_train.append(ts[: T - test_length])
         X_test.append(ts)
         cutoff_indexes.append(cutoffs)
@@ -152,13 +156,16 @@ def _build_time_splits(
         raise ValueError(
             f"All series are shorter than the TIME test_length ({test_length})."
         )
-    return dict(
+    data = dict(
         X_train=X_train,
         y_train=None,
         X_test=X_test,
         y_test=y_test,
         cutoff_indexes=cutoff_indexes,
     )
+    if any(m.any() for m in nan_mask):
+        data["nan_mask"] = nan_mask
+    return data
 
 
 def _read_arrow(files: "list[str]"):
