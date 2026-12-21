@@ -178,8 +178,7 @@ class Objective(BaseObjective):
         from benchmark_utils.inputs import ForecastInput
         from benchmark_utils.leakage import detect_forecast_leakage
 
-        # cutoff_indexes is Optional on the objective but always set for
-        # forecasting datasets.
+        # Always set for forecasting datasets.
         assert self.cutoff_indexes is not None
         forecast_input = ForecastInput(
             x=self.X_test,
@@ -187,11 +186,7 @@ class Objective(BaseObjective):
             covariates=self.covariates,
         )
 
-        # Disqualify models that peek at the future target. A leakage-free
-        # forecaster's output is invariant to changes beyond each cutoff;
-        # any sensitivity to the future means the reported metrics would be
-        # invalid, so we surface ``leakage=1`` and set every metric to +inf
-        # (the worst value, since benchopt minimises).
+        # A forecast that reads the future target gets inf on every metric.
         start = time.perf_counter()
         output = model.predict(forecast_input)
         predict_time = time.perf_counter() - start
@@ -205,8 +200,7 @@ class Objective(BaseObjective):
 
         forecast = output.flatten()  # (M, H, C, Q)
 
-        # Concatenate per-series targets into a single (M, H, C) array, in the
-        # same order the flattened forecast iterates (series-major, cutoff-minor).
+        # (M, H, C) targets, in the row order of the flattened forecast.
         y_true = np.concatenate([np.asarray(yt) for yt in self.y_test], axis=0)
 
         # Imputed targets (``nan_mask``) are scored as missing.

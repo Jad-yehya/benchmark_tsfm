@@ -1,121 +1,22 @@
-"""TIME forecasting benchmark dataset (Real-TSF/TIME on HF).
+"""TIME forecasting benchmark (ICML 2026, arXiv 2602.12147), CC BY-NC 4.0.
 
-TIME (ICML 2026, arXiv 2602.12147) is a GIFT-Eval-style benchmark of 50
-real-world ``<Dataset>/<freq>`` configs scored on 98 (config, term)
-tasks. Data and task specs come from two upstream sources:
+Data come from the HF repo ``Real-TSF/TIME`` (``<Dataset>/<freq>`` arrow
+files). Tasks come from ``src/timebench/config/datasets.yaml`` in
+github.com/zqiao11/TIME at :data:`TIME_CONFIG_SHA`. ``dataset_name`` is one
+of its 50 configs and ``term`` one of short, medium and long. Each config
+sets a ``test_length`` and the ``prediction_length`` of the terms it
+defines. ``skip`` drops undefined pairs, so ``term=all`` runs 98 tasks.
 
-* Data — HF dataset repo ``Real-TSF/TIME``, laid out as
-  ``<Dataset>/<freq>/data-00000-of-00001.arrow`` (e.g.
-  ``Australia_Solar/H``, ``CPHL/15T``, ``Crypto/D``).
-* Tasks — ``src/timebench/config/datasets.yaml`` in
-  github.com/zqiao11/TIME, read at the pinned commit
-  :data:`TIME_CONFIG_SHA` for reproducibility.
+The test split reproduces upstream ``Dataset.test_data``. The test region is
+the last ``test_length`` steps, and ``floor(test_length / prediction_length)``
+windows are laid out forward from it, ``cutoff_w = T - test_length + w *
+prediction_length``. Leftover end steps are never scored. ``X_train`` is
+everything before the test region, the same for every term.
 
-Parametrization
----------------
-* ``dataset_name`` — one of the 50 ``<Dataset>/<freq>`` keys of
-  ``datasets.yaml`` (e.g. ``"NE_China_Wind/H"``, ``"Oil_Price/B"``).
-  The full list is discoverable via ``benchopt info -v``.
-* ``term`` — one of ``short`` / ``medium`` / ``long``. Unlike
-  GIFT-Eval, horizons are not a ×1/×10/×15 rule: each config lists an
-  explicit ``prediction_length`` per term it defines.
-
-Both are surfaced via ``get_all_parameter_values`` so that
-``-d "TIME[dataset_name=all,term=all]"`` and ``benchopt info -v`` work.
-
-Task table and gating
----------------------
-Per config, ``datasets.yaml`` gives a ``test_length`` (shared by all
-terms, so every term is scored on the same test region) and a subset of
-``short`` / ``medium`` / ``long`` with their ``prediction_length``.
-Low-frequency configs (``M``, ``Q``, ``W``, most ``D``, ``B``) define
-``short`` only. The yaml is fetched once (by ``prepare`` or on first
-use) and stored under benchopt's data path. When ``(dataset_name,
-term)`` is not defined, ``Dataset.skip`` skips it before any data is
-loaded. So ``-d "TIME[dataset_name=all,term=all]"``
-makes 150 attempts, runs the 98 real tasks and skips 52.
-
-Cutoffs and windows (upstream parity)
--------------------------------------
-Unlike :mod:`datasets.gifteval`, we reproduce the upstream test split
-(``timebench.evaluation.data.Dataset.test_data``) exactly. The test
-region of each series is its last ``test_length`` steps, and
-``floor(test_length / prediction_length)`` non-overlapping windows are
-laid out **forward** from ``T - test_length``:
-
-    cutoff_w = T - test_length + w * prediction_length
-
-When ``test_length`` is not a multiple of ``prediction_length`` (12
-tasks, e.g. ``Crypto/D`` short: 273 = 9 × 30 + 3), the last remainder
-steps are never scored. Upstream drops them, and so do we. This is why
-we don't use :func:`benchmark_utils.windowing.make_forecasting_splits`,
-which anchors windows at the series end. ``X_train`` is everything
-before ``T - test_length``, so it is the same for every term of a
-config. ``n_windows`` keeps the first ``n`` upstream windows.
-
-Schema
-------
-Each arrow entry has ``item_id``, ``start``, ``freq``, ``target``.
-``target`` is ``List[float]`` for univariate configs and
-``List[List[float]]`` of shape ``(C, T)`` for multivariate ones. Series
-within a config share the same variates. Every variate is a target
-(TIME has no exogenous covariates). Multivariate entries are transposed
-to the repo's ``(T, C)`` contract. Many configs have NaNs, some inside
-test windows (e.g. ``Australia_Solar/H``, ``Smart_Manufacturing/H``).
-As in the other forecasting datasets, they are imputed with
-:func:`benchmark_utils.windowing.impute_nan` and marked in ``nan_mask``.
-The objective puts them back as NaN in targets and histories, so the
-metrics mask them as upstream does.
-
-The arrow files are Arrow IPC streams (written by HF ``datasets``),
-read directly with ``pyarrow``.
-
-Metrics (upstream parity)
--------------------------
-The default tsradar metrics come first (``sql`` is benchopt's ``value``).
-The upstream-exact parity metrics follow, with a ``time_`` prefix:
-``time_mase``, ``time_crps``, ``time_mae``, ``time_mse``, ``time_rmse``,
-``time_nd``, ``time_smape`` and ``time_mape``. See
-:mod:`benchmark_utils.forecasting_metrics`. They port
-``compute_per_window_metrics_from_quantiles``
-(``src/timebench/evaluation/metrics.py``): one value per (series, window,
-variate) cell, then ``np.nanmean`` over all cells as in
-``scripts/compute_local_leaderboard.py``. NaN ground-truth steps are
-masked, and an all-NaN cell is NaN and drops out of the mean, so tasks
-with missing values (e.g. ``Australia_Solar/H``) give finite numbers.
-A forecast that emits NaN at a valid step also makes its cell NaN and
-drops it, exactly as upstream does. MASE scales each cell by the
-seasonal-naive MAE of that window's full history ``x[:cutoff]``, NaNs
-removed first. The objective passes this history as the ``contexts``
-keyword. CRPS uses exactly the levels 0.1, ..., 0.9, picked from the
-forecast's levels. A median-only forecaster (``Naive``,
-``SeasonalNaive``) is scored as nine equal quantiles, so its
-``time_crps`` equals its ``time_nd``.
-
-``seasonality`` is ``gluonts.time_feature.get_seasonality(freq)``
-(gluonts 0.15.1, as upstream), via
-:func:`benchmark_utils.forecasting_constants.gluonts_seasonality`. It is
-not :func:`~benchmark_utils.forecasting_constants.from_pandas`'s value:
-``D`` and ``W`` give 1, not 7 / 52. It is the scale's lag only. The
-``SeasonalNaive`` solver uses its own ``season_length`` parameter and the
-``Naive`` solver its own ``seasonality`` parameter; neither reads this
-field.
-
-Parity was checked on released Real-TSF/TIME-Output predictions. Our
-windows, truth and history give the stored per-cell metrics within the
-float16 storage error of ``predictions.npz``. The MASE scale, which does
-not depend on the predictions, matches to 1e-15. Upstream's
-leaderboard also divides each task by the ``seasonal_naive`` task value
-and takes a geometric mean over tasks. That step is not done here.
-Upstream's ``seasonal_naive`` is statsforecast with prediction
-intervals, sampled 100 times at random, so the repo's ``SeasonalNaive``
-does not reproduce it. Normalize by the published TIME-Output values.
-
-License
--------
-TIME data is released under CC BY-NC 4.0 (non-commercial use only).
-
-Data contract output mirrors :mod:`datasets.gifteval`.
+Multivariate targets are transposed to ``(T, C)``, and every variate is a
+target. NaN are imputed and marked in ``nan_mask``, as in the other
+forecasting datasets. ``seasonality`` is the gluonts rule, as upstream. The
+``time_*`` parity metrics and their evidence are in :ref:`forecasting-metrics`.
 """
 
 import urllib.request

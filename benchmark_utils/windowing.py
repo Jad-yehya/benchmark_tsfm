@@ -1,18 +1,10 @@
 """Rolling-window utilities for forecasting evaluation.
 
-`make_forecasting_splits` returns the full series alongside per-series
-cutoff indexes and target horizons. This shape matches the batched
-adapter contract: a forecaster gets the whole history per series plus
-the list of cutoffs at which it should forecast.
-
-Outputs
--------
-series_full     : List[np.ndarray (T_i, C)]
-cutoff_indexes  : List[List[int]] — for each series, the timestep
-                  indexes at which a forecast starts (i.e. ``x[:cutoff]``
-                  is the history available to the model).
-targets         : List[np.ndarray (n_cutoffs_i, prediction_length, C)]
-                  ground-truth windows aligned with cutoff_indexes.
+`make_forecasting_splits` returns the full series ``(T_i, C)``, the cutoffs of
+each series (``x[:cutoff]`` is the history a forecast starts from) and the
+``(n_cutoffs_i, prediction_length, C)`` targets of each series. Per-window
+helpers return one row per window, series-major then cutoff-minor, the order
+of the flattened forecast.
 """
 
 from typing import List, Optional, Tuple
@@ -68,23 +60,8 @@ def window_contexts(
     cutoff_indexes: List[List[int]],
     nan_masks: Optional[List[np.ndarray]] = None,
 ) -> List[np.ndarray]:
-    """History ``x[:cutoff]`` of each window, flattened series-major then
-    cutoff-minor, with NaN put back where ``nan_masks`` marks an imputed
-    value. Views of the series, or of one NaN-restored copy per series.
-
-    Parameters
-    ----------
-    series_list : list of np.ndarray (T_i, C)
-        The full series, imputed.
-    cutoff_indexes : list of list of int
-        For each series, the timesteps at which a window starts.
-    nan_masks : list of np.ndarray (T_i, C) of bool, or None
-        NaN locations of the series before imputation.
-
-    Returns
-    -------
-    list of np.ndarray (cutoff, C)
-    """
+    """History ``x[:cutoff]`` of each window, in row order, with NaN put back
+    where ``nan_masks`` marks an imputed value."""
     if nan_masks is None:
         nan_masks = [None] * len(series_list)
     contexts = []

@@ -1,14 +1,5 @@
-"""Shared forecasting constants: frequency / seasonality tables and the
-canonical quantile levels.
-
-Two sources name frequencies differently:
-  - aeon (used by Monash) uses words: "yearly", "weekly", "minutely", ...
-  - GIFT-Eval (and pandas) use offset aliases: "Y", "W-SUN", "5T", ...
-
-This module exposes a single canonical (freq, seasonality) lookup keyed on
-the canonical pandas-style base alias (e.g. "Y", "W", "D"), plus two
-adapters that normalize each source onto that canonical key.
-"""
+"""Forecasting constants: frequency and seasonality rules, keyed on pandas
+base aliases, and the canonical quantile levels."""
 
 import re
 import warnings

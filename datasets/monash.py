@@ -27,7 +27,7 @@ task            : "forecasting"
 metrics         : ["sql", "mase", "wql"]
 prediction_length : int
 freq            : str  (e.g. "Y", "M", "D")
-seasonality     : int  (seasonal period used for MASE)
+seasonality     : int  (season of the SeasonalNaive baseline)
 """
 
 import numpy as np

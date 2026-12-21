@@ -4,12 +4,12 @@ Metric wrappers for all four tasks.
 Relies on sklearn (classification + AD) and numpy for event detection.
 Forecasting metrics live in :mod:`benchmark_utils.forecasting_metrics`.
 
-Signatures
-----------
-forecasting        : metric(y_true, forecast: ForecastOutput, **kw) -> float
-classification     : metric(y_true, y_pred) -> float
-anomaly_detection  : metric(y_true, y_score) -> float
-event_detection    : metric(y_true, y_pred, **kw) -> float
+Signatures::
+
+    forecasting        : metric(y_true, forecast: ForecastOutput, **kw) -> float
+    classification     : metric(y_true, y_pred) -> float
+    anomaly_detection  : metric(y_true, y_score) -> float
+    event_detection    : metric(y_true, y_pred, **kw) -> float
 """
 
 from typing import Any

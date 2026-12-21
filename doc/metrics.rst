@@ -1,24 +1,200 @@
 Metrics
 =======
 
-Generated from ``benchmark_utils/metrics.py``. A dataset lists the metrics it
-is scored with in the ``metrics`` key of ``get_data``.
+A dataset lists the metrics it is scored with in the ``metrics`` key of
+``get_data``. The first one is the objective's ``value``, which benchopt
+monitors. All metrics are lower is better, except those flagged below.
+
+.. _forecasting-metrics:
 
 Forecasting
 -----------
 
-.. benchopt-registry:: benchmark_utils.metrics.FORECASTING_METRICS
-   :flag: benchmark_utils.metrics.HIGHER_IS_BETTER
-   :flag-label: higher is better
+Every forecasting dataset reports the three tsradar metrics ``sql``, ``mase``
+and ``wql``, computed the same way on every dataset. ``sql`` comes first, so
+it is the ``value`` and ranks the leaderboard. GIFT-Eval, fev-bench and TIME
+also report parity metrics named ``<protocol>_<metric>``, which reproduce how
+each benchmark scores its own leaderboard. The code is in
+``benchmark_utils/forecasting_metrics.py``.
 
-Benchmark protocols
-~~~~~~~~~~~~~~~~~~~
+Default metrics
+~~~~~~~~~~~~~~~
 
-The ``gluonts_*`` (GIFT-Eval, BOOM), ``fev_*`` (fev-bench) and ``time_*``
-(TIME) metrics score forecasts as each benchmark does. How the protocols
-differ is described in :mod:`benchmark_utils.forecasting_metrics`.
+A row is one (series, window) pair and a cell is one (row, variate). For a
+cell, :math:`y_t` is the target at the valid steps :math:`t` of the horizon,
+:math:`\hat y^q_t` the forecast at level :math:`q` and :math:`s` the scale.
 
-.. benchopt-registry:: benchmark_utils.metrics.PROTOCOL_METRICS
+``sql``, scaled quantile loss (primary, probabilistic)
+   :math:`\frac{1}{9}\sum_q \operatorname{mean}_t \mathrm{QL}_q(t) / s`.
+``mase``, mean absolute scaled error (point)
+   :math:`\operatorname{mean}_t |y_t - \hat y^{0.5}_t| / s`.
+``wql``, weighted quantile loss (secondary)
+   :math:`\frac{1}{9}\sum_q \sum_t \mathrm{QL}_q(t) / \sum_t |y_t|`.
+
+The quantile loss is :math:`\mathrm{QL}_q = 2\,|(y - \hat y^q)(\mathbb
+1\{\hat y^q \ge y\} - q)|`, twice the pinball loss. The scale :math:`s` is the
+mean absolute error of the seasonal naive forecast on the window's own history
+``x[:cutoff]``: :math:`\operatorname{mean}_t |x_t - x_{t-m}|` with lag
+:math:`m`. A score of 1 thus means as good as seasonal naive.
+
+Averaging
+~~~~~~~~~
+
+Each cell gives one value. The cells of a series (its windows and variates)
+are averaged, then the series are averaged. So every series weighs the same,
+whatever its length or number of windows. Both means skip NaN cells, and a
+series with only NaN cells drops out. Comparing across datasets (ratio to
+Seasonal Naive, geometric mean) is left to the plots.
+
+``wql`` divides by the cell's own :math:`\sum_t |y_t|`. A cell whose targets
+are all zero is NaN and drops out, and cells close to zero are noisy. This is
+why ``wql`` is secondary on intermittent series.
+
+Common conventions
+~~~~~~~~~~~~~~~~~~
+
+These rules hold for the tsradar metrics and for every parity protocol.
+
+- The point forecast is the 0.5 quantile.
+- Quantile metrics use the nine levels 0.1, ..., 0.9, picked from the
+  forecast's levels within 1e-6. A superset works. A median-only forecast is
+  scored as nine equal quantiles, so its ``sql`` equals its ``mase``. Any
+  other missing level raises.
+- Missing or imputed targets (``nan_mask``) never count. Imputed values are
+  NaN again in the history used for the scale.
+- A zero or undefined scale drops the values it scales. A ratio whose
+  denominator is zero is NaN.
+- A forecast with a NaN or inf value gives NaN and a warning, except under
+  TIME (see ``invalid_forecast``). A model that leaks the future gets inf on
+  every metric.
+- Everything is computed in float64.
+
+Seasonality
+~~~~~~~~~~~
+
+The tsradar lag is ``gluonts_seasonality(freq)``, the rule of gluonts 0.15.1
+``get_seasonality``. The table gives the lag of one step of the base unit. A
+multiple divides it, and the lag is 1 if the division is not exact (``15min``
+gives 96, ``6h`` gives 4).
+
+====== ==== ==== == = = == = = =====
+Unit   s    min  h  D W M  B Q other
+Lag    3600 1440 24 1 1 12 5 4 1
+====== ==== ==== == = = == = = =====
+
+When the lag is longer than the history, the tsradar scale falls back to lag
+1, as gluonts does. The dataset's ``meta["seasonality"]`` keeps feeding
+the parity protocols and the ``SeasonalNaive`` baseline, except on fev-bench
+where the baseline reads ``baseline_seasonality``.
+
+============ ========================== ==================================
+Dataset      tsradar lag                ``meta["seasonality"]``
+============ ========================== ==================================
+Monash       gluonts rule               aeon rule (``D`` 7, ``W`` 52)
+Enedis       gluonts rule (``D`` 1)     one day, one week for ``D``
+GIFT-Eval    gluonts rule               gluonts rule
+fev-bench    gluonts rule               the task's ``seasonality``
+TIME         gluonts rule               gluonts rule
+============ ========================== ==================================
+
+Parity protocols
+~~~~~~~~~~~~~~~~
+
+Each benchmark is reproduced by one ``Protocol`` entry in ``PROTOCOLS``. The
+parity metrics appear only on their own benchmark. The first one is the
+benchmark's primary metric.
+
+========= =========== ============================================== ==========================
+Protocol  Benchmark   Upstream code                                  Metrics
+========= =========== ============================================== ==========================
+gluonts   GIFT-Eval   gluonts 0.15.1 ``evaluate_model(axis=None,     ``gluonts_mase``, ``crps``,
+                      mask_invalid_label=True,                       ``mae``, ``mse``, ``rmse``,
+                      allow_nan_forecast=False)``                    ``nd``, ``smape``, ``mape``
+fev       fev-bench   github.com/autogluon/fev at ``edcc51ad``,      ``fev_sql``, ``mase``,
+                      with ``epsilon: 1.0`` on WAPE and WQL          ``wql``, ``wape``
+time      TIME        github.com/zqiao11/TIME at ``6d3ba115``,       ``time_mase``, ``crps``,
+                      ``compute_per_window_metrics_from_quantiles``  ``mae``, ``mse``, ``rmse``,
+                      and ``compute_local_leaderboard.py``           ``nd``, ``smape``, ``mape``
+========= =========== ============================================== ==========================
+
+The full commits are ``edcc51ad3c1f5db6148c31a5721788afdfb703dc`` for fev
+and ``6d3ba1150dfe8e551bc280cba2971bdb276f4f6b`` for TIME. ``crps`` is the
+``wql`` formula and ``wape`` is ``nd``
+(:math:`\sum|e| / \sum|y|`). ``mape`` and ``smape`` skip the steps where they
+are not finite, as gluonts and TIME do.
+
+The protocols differ only by the knobs below.
+
+====================  ========  ========  =========  =========
+Knob                  tsradar   gluonts   fev        time
+====================  ========  ========  =========  =========
+``unit``              series    all       window     cell
+``history_nan``       pairwise  pairwise  pairwise   collapse
+``short_history``     lag1      lag1      undefined  undefined
+``invalid_forecast``  nan       nan       nan        propagate
+``ratio_eps``         None      None      1.0        None
+====================  ========  ========  =========  =========
+
+``unit``
+   What one value is computed over before averaging. ``all`` pools every
+   (row, variate, step). ``window`` gives one value per (window, variate),
+   then takes the mean over variates and windows, NaN propagating. ``cell``
+   gives one value per (row, variate), then the NaN-skipping mean over cells.
+   ``series`` is described in `Averaging`_.
+``history_nan``
+   ``pairwise`` skips the lag pairs with a missing end, so the lag never spans
+   a gap. ``collapse`` removes missing values first, so the lag spans gaps.
+``short_history``
+   ``lag1`` falls back to lag 1 when the lag is longer than the history.
+   ``undefined`` leaves the scale undefined.
+``invalid_forecast``
+   ``nan`` reports NaN for a forecast with NaN or inf, and scaled metrics also
+   skip non-finite scaled values. ``propagate`` lets NaN flow as TIME does: a
+   NaN step makes its cell NaN, which then drops out of the mean.
+``ratio_eps``
+   ``None`` divides sums for ``nd`` and ``wql``. A float divides means and
+   floors the denominator at this value, as fev does.
+
+fev windows are global cutoffs shared by all series and scored one at a time.
+The objective passes ``row_index``, which gives each row its series and its
+window position counted from the series end. Rows with the same position form
+one fev window, which matches fev whenever the series end together.
+
+Parity evidence
+~~~~~~~~~~~~~~~
+
+- ``gluonts_*`` and ``fev_*`` match values stored from the upstream scorers
+  on a synthetic task with every NaN and degenerate case, at rtol 1e-10
+  (``tests/benchmark_utils/test_protocol_metrics.py``).
+- ``time_*`` matches the vendored upstream function at rtol 1e-12
+  (``tests/benchmark_utils/test_time_metrics.py``).
+- On the released Real-TSF/TIME-Output predictions, our windows, targets and
+  histories give the stored per-cell metrics within the float16 error of
+  ``predictions.npz``. The MASE scale matches to 1e-15.
+
+Known deviations
+~~~~~~~~~~~~~~~~
+
+- gluonts and fev raise on a NaN forecast. We report NaN and warn. gluonts
+  also accepts inf forecasts, which we treat as invalid.
+- Only NaN labels are missing. gluonts also masks inf labels.
+- A gluonts ratio metric (``nd``, ``crps``) whose labels are all zero gives
+  NaN. gluonts gives inf.
+- gluonts computes in the input dtype, often float32. Our float64 values can
+  differ at the float32 rounding level (about 1e-7 relative).
+- TIME's leaderboard divides each task by its ``seasonal_naive`` value and
+  takes a geometric mean. That step is not done here. Upstream's baseline
+  samples statsforecast intervals at random, so normalize by the published
+  TIME-Output values rather than by our ``SeasonalNaive``.
+
+Adding a metric or a protocol
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A core metric is one ``_Metric`` entry in ``_METRICS``. List it in the
+``tsradar`` protocol to make it a default, or in a parity protocol. Add its
+name to ``HIGHER_IS_BETTER`` if higher is better, and add a test. A new
+benchmark is one ``Protocol`` entry, one column of the knob table and a
+parity test against the upstream scorer.
 
 Classification
 --------------

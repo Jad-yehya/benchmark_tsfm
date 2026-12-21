@@ -1,126 +1,6 @@
-"""Forecasting metrics: the tsradar default and one :class:`Protocol` per benchmark.
+"""Forecasting metrics: the tsradar default and one ``Protocol`` per benchmark.
 
-Public benchmarks agree on what a metric *is* (MASE, weighted quantile
-loss, ...) but not on how they average it, treat missing values or
-handle degenerate scales. A number scored "the GIFT-Eval way" can differ
-from the same model's number scored "the fev way" by more than the gap
-between models. This module therefore implements every metric once and
-reproduces each benchmark through a :class:`Protocol`: a handful of
-knobs that encode where the benchmarks really differ. The ``tsradar``
-protocol is the default every forecasting dataset reports, under bare
-names (``sql``, ``mase``, ``wql``). The parity metrics are registered as
-``<protocol>_<metric>`` (e.g. ``gluonts_mase``, ``fev_sql``,
-``time_crps``). Adding a benchmark means adding one :class:`Protocol`
-to :data:`PROTOCOLS`.
-
-Protocols
----------
-``tsradar``
-    The default. One value per (series, window, variate) cell, averaged
-    over the cells of each series, then over series, so every series
-    weighs the same. The scale lag is ``gluonts_seasonality(freq)``.
-``gluonts``
-    GIFT-Eval and BOOM. Both call gluonts 0.15.1 ``evaluate_model(...,
-    axis=None, mask_invalid_label=True, allow_nan_forecast=False,
-    seasonality=get_seasonality(freq))`` (src/gluonts/model/evaluation.py,
-    src/gluonts/ev/{metrics,stats,aggregations,ts_stats}.py).
-``fev``
-    fev-bench, github.com/autogluon/fev at
-    edcc51ad3c1f5db6148c31a5721788afdfb703dc (src/fev/metrics.py,
-    src/fev/task.py), with the ``epsilon: 1.0`` that fev-bench's
-    tasks.yaml sets on WAPE and WQL.
-``time``
-    TIME, github.com/zqiao11/TIME at
-    6d3ba1150dfe8e551bc280cba2971bdb276f4f6b
-    (``compute_per_window_metrics_from_quantiles`` in
-    src/timebench/evaluation/metrics.py, aggregated as in
-    scripts/compute_local_leaderboard.py).
-
-What they share
----------------
-The point forecast is the 0.5 quantile. Quantile metrics use the nine
-levels 0.1, ..., 0.9 (see ``_level_columns`` for how they are picked from
-the forecast) and the loss ``QL_q = 2 |(y - q̂) (1{q̂ >= y} - q)|``.
-Scaled metrics divide by the seasonal-naive MAE ``s`` of each row's own
-history ``x[:cutoff]``, one per (row, variate), where a row is one
-(series, window) pair. A zero or undefined scale drops the affected
-values. Missing (NaN) ground-truth steps never count, and a zero
-denominator gives NaN. Everything is computed in float64.
-
-Where they differ (the :class:`Protocol` knobs)
-------------------------------------------------
-=====================  ==========  ==========  ==========  ==========
-knob                   tsradar     gluonts     fev         time
-=====================  ==========  ==========  ==========  ==========
-``unit``               series      all         window      cell
-``history_nan``        pairwise    pairwise    pairwise    collapse
-``short_history``      lag1        lag1        undefined   undefined
-``invalid_forecast``   nan         nan         nan         propagate
-``ratio_eps``          None        None        1.0         None
-=====================  ==========  ==========  ==========  ==========
-
-* ``unit``: what a value is computed over before averaging.
-  ``all`` pools every (row, variate, step) into one value (gluonts
-  ``axis=None``). ``window`` computes one value per (window, variate)
-  over all the window's rows and steps, then takes ``np.mean`` over
-  variates and then over windows, NaN propagating (fev). ``cell``
-  computes one value per (row, variate), then ``np.nanmean`` over cells
-  (TIME). ``series`` computes cells as ``cell``, then ``np.nanmean`` over
-  the cells of each series and over series (tsradar).
-* ``history_nan``: ``pairwise`` skips lag pairs with a missing end, so
-  the lag never spans a gap (gluonts masked arrays, fev ``nanmean`` of
-  the differences). ``collapse`` removes missing values first and
-  differences what is left, so the lag spans gaps (TIME).
-* ``short_history``: with ``m >= len(history)``, ``lag1`` falls back to
-  lag 1 when ``m > len(history)`` (gluonts ``seasonal_error``; with
-  ``m == len(history)`` there is no pair and the scale is undefined),
-  ``undefined`` leaves the scale undefined.
-* ``invalid_forecast``: gluonts and fev raise on a NaN forecast. Here,
-  ``nan`` returns NaN for every metric of the protocol and warns, so a
-  broken model never gets a better number. ``propagate`` lets NaNs flow
-  through the arithmetic as TIME does: a NaN step makes its cell NaN,
-  which then drops out of the task mean (MAPE and sMAPE drop only the
-  step). With ``nan``, scaled metrics also skip non-finite scaled values
-  (gluonts masked division, fev ``_safemean``); ``propagate`` keeps
-  TIME's ``MAE / s``.
-* ``ratio_eps``: ND / WAPE and the weighted quantile loss divide by
-  ``|y|``. ``None`` divides sums (gluonts, TIME). A float divides means,
-  flooring the denominator at ``eps`` (fev's
-  ``np.maximum(mean |y|, epsilon)``).
-
-Metrics
--------
-The core metrics, per step and before the protocol's averaging, are
-``mae`` (``|e|``), ``mse`` (``e²``), ``rmse`` (root of ``mse``, taken
-per unit), ``mape`` (``|e| / |y|``), ``smape``
-(``2 |e| / (|y| + |ŷ|)``), ``mase`` (``|e| / s``), ``nd`` (``Σ|e| /
-Σ|y|``, fev's WAPE), ``wql`` (mean over levels of ``ΣQL_q / Σ|y|``,
-GIFT-Eval's and TIME's CRPS, fev's WQL) and ``sql`` (mean over levels
-of ``QL_q / s``, fev's SQL). ``mape`` and ``smape`` skip steps where
-they are not finite (zero label), as gluonts and TIME do.
-
-Windows (fev)
--------------
-fev windows are global cutoffs shared by all series, scored one at a
-time. Rows reach the metrics as (series, cutoff) pairs, so the
-objective passes ``row_index``: per row, the series index and the
-window's position **counted from the series end** (0 = last window).
-Rows with the same position form one fev window. This matches fev
-whenever the series end together, which is how the repo's loaders lay
-windows out; a series with fewer windows lost its *early* ones, so it
-still lines up with the others from the end.
-
-Known deviations
-----------------
-* NaN or ±inf forecasts: gluonts and fev raise, we return NaN and warn
-  (``invalid_forecast="nan"``). gluonts does not reject ±inf forecasts
-  and drops them from scaled metrics; we treat them as invalid too.
-* Missing labels are NaN only: gluonts also masks ±inf labels. A ratio
-  whose labels are all zero gives NaN, where gluonts gives inf.
-* Precision: gluonts computes in the dtype of its inputs (often
-  float32). We always use float64, so values can differ from a float32
-  upstream run at the float32 rounding level (~1e-7 relative).
-"""
+They are described in doc/metrics.rst, :ref:`forecasting-metrics`."""
 
 import warnings
 from dataclasses import dataclass
@@ -136,7 +16,7 @@ from benchmark_utils.outputs import ForecastOutput
 
 @dataclass(frozen=True)
 class Protocol:
-    """How one benchmark scores forecasts. See the module docstring."""
+    """How one benchmark scores forecasts. Its knobs are described in the doc."""
 
     name: str  # metric prefix
     # exposed metric name → core metric in ``_METRICS``; the first is the primary

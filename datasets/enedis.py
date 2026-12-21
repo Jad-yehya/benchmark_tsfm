@@ -38,7 +38,7 @@ task            : "forecasting"
 metrics         : ["sql", "mase", "wql"]
 prediction_length : int
 freq            : str  ("30min", "6h", "D")
-seasonality     : int  (seasonal period used for MASE)
+seasonality     : int  (season of the SeasonalNaive baseline)
 """
 
 import numpy as np
@@ -63,7 +63,7 @@ _ITEM_ID = {
     "D": "enedis_bilan_D",
 }
 
-# MASE seasonal period (one full day) per frequency.
+# Seasonal period per frequency: one day, one week for daily data.
 _SEASONALITY = {"30min": 48, "6h": 4, "D": 7}
 
 # Forecast-window horizons available per frequency (steps). Sweep
