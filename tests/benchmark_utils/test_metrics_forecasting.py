@@ -9,10 +9,13 @@ from benchmark_utils.metrics import (
     mae,
     mase,
     smape,
-    windows_valid_mask,
 )
 from benchmark_utils.outputs import ForecastOutput
-from benchmark_utils.windowing import window_contexts, window_row_index
+from benchmark_utils.windowing import (
+    window_contexts,
+    window_row_index,
+    windows_valid_mask,
+)
 
 
 def _point_forecast(point):
@@ -133,16 +136,15 @@ def test_smape_valid_mask():
 
 def _fev(name, y_true, forecast, seasonality, series_list, cutoffs, nan_masks=None):
     """``fev_<name>`` called with the keywords the objective passes."""
-    valid_mask = None
     if nan_masks is not None:
-        valid_mask = windows_valid_mask(nan_masks, cutoffs, y_true.shape)
+        valid = windows_valid_mask(nan_masks, cutoffs, y_true.shape)
+        y_true = np.where(valid, y_true, np.nan)
     return ALL_METRICS[f"fev_{name}"](
         y_true,
         forecast,
         seasonality=seasonality,
         contexts=window_contexts(series_list, cutoffs, nan_masks),
         row_index=window_row_index(cutoffs),
-        valid_mask=valid_mask,
     )
 
 

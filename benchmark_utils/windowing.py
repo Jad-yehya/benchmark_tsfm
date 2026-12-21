@@ -96,6 +96,21 @@ def window_contexts(
     return contexts
 
 
+def windows_valid_mask(
+    nan_masks: List[np.ndarray],
+    cutoff_indexes: List[List[int]],
+    target_shape: Tuple[int, ...],
+) -> np.ndarray:
+    """(M, H, C) mask of the targets that were not imputed, in row order."""
+    valid = np.ones(target_shape, dtype=bool)
+    i = 0
+    for nan_mask, cutoffs in zip(nan_masks, cutoff_indexes):
+        for cutoff in cutoffs:
+            valid[i] = ~nan_mask[cutoff : cutoff + target_shape[1]]
+            i += 1
+    return valid
+
+
 def window_row_index(cutoff_indexes: List[List[int]]) -> np.ndarray:
     """(series index, window index counted from the series end, 0 = last
     window) of each window, flattened series-major then cutoff-minor.

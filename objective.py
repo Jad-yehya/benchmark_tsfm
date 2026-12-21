@@ -18,9 +18,12 @@ from benchmark_utils.metrics import (  # noqa: F401  (re-exported)
     ALL_METRICS,
     HIGHER_IS_BETTER,
     is_higher_better,
+)
+from benchmark_utils.windowing import (
+    window_contexts,
+    window_row_index,
     windows_valid_mask,
 )
-from benchmark_utils.windowing import window_contexts, window_row_index
 
 
 class Objective(BaseObjective):
@@ -206,14 +209,14 @@ class Objective(BaseObjective):
         # same order the flattened forecast iterates (series-major, cutoff-minor).
         y_true = np.concatenate([np.asarray(yt) for yt in self.y_test], axis=0)
 
-        # nan_mask carries the original NaN locations of imputed
-        # targets: metrics score the valid points only.
+        # Imputed targets (``nan_mask``) are scored as missing.
         nan_masks = self.meta.get("nan_mask")
         valid_mask = None
         if nan_masks:
             valid_mask = windows_valid_mask(
                 nan_masks, self.cutoff_indexes, y_true.shape
             )
+            y_true = np.where(valid_mask, y_true, np.nan)
 
         # Per-row history ``x[:cutoff]``, NaN where imputed, aligned with
         # the rows of ``y_true``. Metrics that scale by each window's own

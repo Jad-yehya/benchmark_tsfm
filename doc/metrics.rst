@@ -16,7 +16,7 @@ Benchmark protocols
 
 The ``gluonts_*`` (GIFT-Eval, BOOM), ``fev_*`` (fev-bench) and ``time_*``
 (TIME) metrics score forecasts as each benchmark does. How the protocols
-differ is described in :mod:`benchmark_utils.eval_protocols`.
+differ is described in :mod:`benchmark_utils.forecasting_metrics`.
 
 .. benchopt-registry:: benchmark_utils.metrics.PROTOCOL_METRICS
 
