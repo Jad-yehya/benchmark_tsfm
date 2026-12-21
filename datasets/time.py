@@ -8,7 +8,7 @@ sets a ``test_length`` and the ``prediction_length`` of the terms it
 defines. ``skip`` drops undefined pairs, so ``term=all`` runs 98 tasks.
 
 The test split reproduces upstream ``Dataset.test_data`` (see
-:func:`_window_cutoffs`). ``X_train`` is everything before the test region,
+:func:`_build_time_splits`). ``X_train`` is everything before the test region,
 the same for every term.
 
 Multivariate targets are transposed to ``(T, C)``, and every variate is a
@@ -30,7 +30,7 @@ from benchmark_utils.forecasting_metrics import (
     protocol_metric_names,
 )
 from benchmark_utils.forecasting_constants import gluonts_seasonality
-from benchmark_utils.windowing import impute_nan
+from benchmark_utils.windowing import build_forecasting_data
 
 
 # Upstream datasets.yaml task table, pinned to TIME_CONFIG_SHA and cached by prepare.
@@ -95,22 +95,10 @@ def _tasks() -> "dict[str, dict]":
     return _tasks_cache
 
 
-def _window_cutoffs(
-    T: int, test_length: int, prediction_length: int, n_windows=None
-) -> "list[int]":
-    """Upstream TIME test cutoffs for a series of length ``T``.
-
-    Windows are non-overlapping and laid out forward from
-    ``T - test_length``. There are ``floor(test_length /
-    prediction_length)`` of them, so any remainder at the series end is
-    left unscored. ``n_windows`` keeps the first ``n`` of them.
-    """
+def _build_time_splits(series, test_length, prediction_length, n_windows=None):
+    """Forecasting split with upstream TIME windows: ``n_windows`` (default
+    all) non-overlapping windows laid forward from ``T - test_length``."""
     max_windows = test_length // prediction_length
-    if max_windows < 1:
-        raise ValueError(
-            f"prediction_length ({prediction_length}) exceeds the TIME "
-            f"test_length ({test_length})."
-        )
     n = max_windows if n_windows is None else int(n_windows)
     if not 1 <= n <= max_windows:
         raise ValueError(
@@ -118,54 +106,10 @@ def _window_cutoffs(
             f"{test_length} and prediction_length={prediction_length}; "
             f"got {n_windows}."
         )
-    start = T - test_length
-    return [start + w * prediction_length for w in range(n)]
-
-
-def _build_time_splits(
-    series: "list[np.ndarray]",
-    test_length: int,
-    prediction_length: int,
-    n_windows=None,
-    debug: bool = False,
-) -> dict:
-    """Train/test split fields of the forecasting data dict, using
-    upstream TIME windows (see :func:`_window_cutoffs`).
-
-    ``X_train`` is each series up to ``T - test_length``. Series with no
-    history before the test region are dropped. NaN are imputed and
-    marked in ``nan_mask``, and ``y_train`` is ``None``, as in
-    :func:`benchmark_utils.windowing.build_forecasting_data`.
-    """
-    X_train, X_test, cutoff_indexes, y_test, nan_mask = [], [], [], [], []
-    for ts in series:
-        T = ts.shape[0]
-        if T - test_length < 1:
-            continue
-        cutoffs = _window_cutoffs(
-            T, test_length, prediction_length, 1 if debug else n_windows
-        )
-        nan_mask.append(np.isnan(ts))
-        ts = impute_nan(ts, T - test_length)
-        X_train.append(ts[: T - test_length])
-        X_test.append(ts)
-        cutoff_indexes.append(cutoffs)
-        y_test.append(np.stack([ts[c : c + prediction_length] for c in cutoffs]))
-
-    if not X_test:
-        raise ValueError(
-            f"All series are shorter than the TIME test_length ({test_length})."
-        )
-    data = dict(
-        X_train=X_train,
-        y_train=None,
-        X_test=X_test,
-        y_test=y_test,
-        cutoff_indexes=cutoff_indexes,
-    )
-    if any(m.any() for m in nan_mask):
-        data["nan_mask"] = nan_mask
-    return data
+    # Cut each series after its n-th window, so the shared windows end there.
+    end = n * prediction_length - test_length
+    series = [ts[: len(ts) + end] for ts in series if len(ts) > test_length]
+    return build_forecasting_data(series, prediction_length, n_windows=n, min_context=1)
 
 
 def _read_arrow(files: "list[str]"):
@@ -314,8 +258,7 @@ class Dataset(BaseDataset):
                 _target_to_series(table.column("target")),
                 test_length=spec["test_length"],
                 prediction_length=pred_len,
-                n_windows=self.n_windows,
-                debug=self.debug,
+                n_windows=1 if self.debug else self.n_windows,
             ),
             covariates=Covariates(),  # TIME has no exogenous covariates
             task="forecasting",
