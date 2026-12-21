@@ -29,13 +29,9 @@ TASKS = {
     "forecasting": (
         "Forecasting",
         [
-            ("objective_wql", "rWQL"),
             ("objective_sql", "rSQL"),
             ("objective_mase", "rMASE"),
-            ("objective_wape", "rWAPE"),
-            ("objective_mae", "rMAE"),
-            ("objective_mse", "rMSE"),
-            ("objective_smape", "rSMAPE"),
+            ("objective_wql", "rWQL"),
         ],
         True,
     ),
