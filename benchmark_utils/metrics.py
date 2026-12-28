@@ -391,6 +391,15 @@ EVENT_METRICS = {
     "map_iou": map_iou,
 }
 
+# Metrics scored on every dataset of a task. ``Objective.set_data`` reads them
+# here, so a metric added to one of these dicts needs no change in the datasets.
+TASK_METRICS = {
+    "forecasting": FORECASTING_METRICS,
+    "classification": CLASSIFICATION_METRICS,
+    "anomaly_detection": AD_METRICS,
+    "event_detection": EVENT_METRICS,
+}
+
 ALL_METRICS = {
     **FORECASTING_METRICS,
     **CLASSIFICATION_METRICS,
