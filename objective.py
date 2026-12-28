@@ -40,7 +40,6 @@ class Objective(BaseObjective):
         "dataset": {
             "name": [
                 "monash",
-                "time",
                 "ucr",
                 "yahoo",
                 "mitdb",
