@@ -1,8 +1,21 @@
 Metrics
 =======
 
-A dataset lists the metrics it is scored with in the ``metrics`` key of
-``get_data``. All metrics are lower is better, except those flagged below.
+The task of a dataset sets the metrics it is scored with. A dataset can report
+more of them with the ``extra_metrics`` key of ``get_data``. All metrics are
+lower is better, except those flagged below.
+
+.. _adding-a-metric:
+
+Adding a metric
+---------------
+
+For classification, anomaly detection and event detection, write the function
+in ``benchmark_utils/metrics.py`` and add it to the dict of the task
+(``CLASSIFICATION_METRICS``, ``AD_METRICS`` or ``EVENT_METRICS``). Every dataset
+of the task then reports it. Add its name to ``HIGHER_IS_BETTER`` if higher is
+better, and add a test. For forecasting, see
+`Adding a forecasting metric or a protocol`_.
 
 .. _forecasting-metrics:
 
@@ -103,9 +116,9 @@ Parity protocols
 ~~~~~~~~~~~~~~~~
 
 Each benchmark is reproduced by one ``Protocol``, the ``PROTOCOL`` of its
-dataset file. The dataset lists ``protocol_metrics(PROTOCOL)`` after the
-tsradar metrics in ``metrics``, so the parity metrics appear only on their own
-benchmark.
+dataset file. The dataset returns ``protocol_metrics(PROTOCOL)`` as
+``extra_metrics``, so the parity metrics come after the tsradar ones, and only
+on their own benchmark.
 
 ========= =========== ============================================== ===================
 Protocol  Benchmark   Upstream code                                  Metrics
@@ -187,11 +200,12 @@ Known deviations
   samples statsforecast intervals at random, so normalize by the published
   TIME-Output values rather than by our ``SeasonalNaive``.
 
-Adding a metric or a protocol
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Adding a forecasting metric or a protocol
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A core metric is one ``_Metric`` entry in ``_METRICS``. List it in
-``TSRADAR`` to make it a default, or in a parity protocol. Add its name to
+``TSRADAR`` to report it on every forecasting dataset, or in the parity
+protocol of a benchmark that scores it. Add its name to
 ``HIGHER_IS_BETTER`` if higher is better, and add a test. A new benchmark is
 one ``PROTOCOL`` in its dataset file, with every knob set explicitly, one
 column of the knob table and a parity test against the upstream scorer. The

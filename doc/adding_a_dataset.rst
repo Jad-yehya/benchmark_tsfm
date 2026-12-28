@@ -48,9 +48,9 @@ What ``get_data`` returns
 -------------------------
 
 Every series is an ``np.ndarray`` of shape ``(T, C)``, even when univariate.
-Every task returns ``X_train``, ``y_train``, ``X_test``, ``y_test``, ``task``
-and ``metrics``. The reference is the docstring of ``Objective.set_data``,
-rendered in :doc:`interface`. In short:
+Every task returns ``X_train``, ``y_train``, ``X_test``, ``y_test`` and
+``task``. The reference is the docstring of ``Objective.set_data``, rendered
+in :doc:`interface`. In short:
 
 ==================== ============================== =================================
 Task                 Labels                         Extra keys
@@ -69,13 +69,12 @@ event_detection      one ``(N_i, 2+K)`` array of    ``n_classes``
                      boxes per series
 ==================== ============================== =================================
 
-``metrics`` lists names from the task's group in ``benchmark_utils/metrics.py``,
-e.g. ``list(AD_METRICS.keys())``. A new metric goes in that file, with a test,
-and in ``HIGHER_IS_BETTER`` when higher is better. A forecasting dataset lists
-``FORECASTING_METRICS``. When it reproduces a benchmark, it also defines that
-benchmark's ``PROTOCOL`` and appends ``protocol_metrics(PROTOCOL)`` to
-``metrics``. Forecasting metrics are added in
-``benchmark_utils/forecasting_metrics.py`` (see :ref:`forecasting-metrics`).
+A dataset does not list its metrics: the objective scores those of its task
+(``TASK_METRICS`` in ``benchmark_utils/metrics.py``). A forecasting dataset
+that reproduces a benchmark also defines that benchmark's ``PROTOCOL`` and
+returns ``extra_metrics=protocol_metrics(PROTOCOL)``, since each benchmark
+aggregates its scores its own way (see :ref:`forecasting-metrics`). To add a
+metric, see :ref:`adding-a-metric`.
 
 Test labels must never reach the training part. For forecasting, no target
 after a cutoff is used to build ``X_train``. For the other tasks, the split
