@@ -10,9 +10,7 @@ from benchopt.benchmark import Benchmark
 pytest.importorskip("tslearn")
 
 BENCHMARK_DIR = Path(__file__).parents[2]
-Dataset, = Benchmark(BENCHMARK_DIR).check_dataset_patterns(
-    ["UCR"], class_only=True
-)
+(Dataset,) = Benchmark(BENCHMARK_DIR).check_dataset_patterns(["UCR"], class_only=True)
 ucr = inspect.getmodule(Dataset)
 
 

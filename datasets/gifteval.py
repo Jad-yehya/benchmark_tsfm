@@ -213,13 +213,13 @@ def _leaderboard() -> "dict[str, tuple[str, ...]]":
 # differ from the lowercase identity mapping appear here.
 # ---------------------------------------------------------------------------
 _LEADERBOARD_TO_HF: dict[str, str] = {
-    "loop_seattle":     "LOOP_SEATTLE",
-    "m_dense":          "M_DENSE",
-    "sz_taxi":          "SZ_TAXI",
-    "car_parts":        "car_parts_with_missing",
-    "kdd_cup_2018":     "kdd_cup_2018_with_missing",
+    "loop_seattle": "LOOP_SEATTLE",
+    "m_dense": "M_DENSE",
+    "sz_taxi": "SZ_TAXI",
+    "car_parts": "car_parts_with_missing",
+    "kdd_cup_2018": "kdd_cup_2018_with_missing",
     "temperature_rain": "temperature_rain_with_missing",
-    "saugeen":          "saugeenday",
+    "saugeen": "saugeenday",
 }
 
 
@@ -229,13 +229,23 @@ _LEADERBOARD_TO_HF: dict[str, str] = {
 # segment to their paths (e.g. ``m4_yearly/A``, ``hospital/M``), which we
 # strip before locating the file.
 # ---------------------------------------------------------------------------
-_HF_FLAT_DATASETS: frozenset[str] = frozenset({
-    "bizitobs_application", "bizitobs_service",
-    "car_parts_with_missing", "covid_deaths", "hospital",
-    "m4_daily", "m4_hourly", "m4_monthly", "m4_quarterly",
-    "m4_weekly", "m4_yearly",
-    "restaurant", "temperature_rain_with_missing",
-})
+_HF_FLAT_DATASETS: frozenset[str] = frozenset(
+    {
+        "bizitobs_application",
+        "bizitobs_service",
+        "car_parts_with_missing",
+        "covid_deaths",
+        "hospital",
+        "m4_daily",
+        "m4_hourly",
+        "m4_monthly",
+        "m4_quarterly",
+        "m4_weekly",
+        "m4_yearly",
+        "restaurant",
+        "temperature_rain_with_missing",
+    }
+)
 
 
 def _hf_arrow_directory(leaderboard_path: str) -> str:
@@ -324,7 +334,11 @@ class Dataset(BaseDataset):
     # ``prepare()`` depends on ``dataset_name`` only — ``term`` and the
     # other knobs shape the in-memory view, not the downloaded files.
     prepare_cache_ignore = (
-        "term", "prediction_length", "n_windows", "max_series", "debug",
+        "term",
+        "prediction_length",
+        "n_windows",
+        "max_series",
+        "debug",
     )
 
     @classmethod
@@ -420,9 +434,9 @@ class Dataset(BaseDataset):
         for row, values in enumerate(loader["target"]):
             values = np.asarray(values, dtype=np.float32)
             if values.ndim == 1:
-                series_list.append(values.reshape(-1, 1))         # (T, 1)
+                series_list.append(values.reshape(-1, 1))  # (T, 1)
             elif values.ndim == 2:
-                series_list.append(values.T)                        # (C,T)→(T,C)
+                series_list.append(values.T)  # (C,T)→(T,C)
             else:
                 continue
             if past_column is not None:

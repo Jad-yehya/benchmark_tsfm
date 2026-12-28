@@ -134,9 +134,9 @@ def _select_channel_cols(df, target=None, covariate_cols=()) -> "list[str]":
     if "target" in df.columns:
         return ["target"]
     return [
-        c for c in df.columns
-        if c not in (*_METADATA_COLS, *covariate_cols)
-        and _is_numeric_array_col(df, c)
+        c
+        for c in df.columns
+        if c not in (*_METADATA_COLS, *covariate_cols) and _is_numeric_array_col(df, c)
     ]
 
 
@@ -173,7 +173,6 @@ def _static_covariates(df, cols) -> "list[np.ndarray] | None":
     if not cols:
         return None
     return list(np.stack([_encode(df[c])[0] for c in cols], axis=-1))
-
 
 
 # Scores as fev-bench does, with ``epsilon: 1.0`` on WAPE and WQL.
@@ -223,7 +222,10 @@ class Dataset(BaseDataset):
     # Cache prepare() by dataset_name only — the other knobs shape the
     # in-memory view, not the downloaded files.
     prepare_cache_ignore = (
-        "prediction_length", "n_windows", "max_series", "debug",
+        "prediction_length",
+        "n_windows",
+        "max_series",
+        "debug",
     )
 
     @classmethod
@@ -248,8 +250,7 @@ class Dataset(BaseDataset):
         parquet_files = self._snapshot()
         if not parquet_files:
             raise ValueError(
-                f"No parquet found at {self.dataset_name!r} in "
-                "autogluon/fev_datasets."
+                f"No parquet found at {self.dataset_name!r} in autogluon/fev_datasets."
             )
 
         df = pd.concat(
