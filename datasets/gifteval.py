@@ -81,7 +81,7 @@ We replicate GIFT-Eval's prescribed test protocol: per-series windows
 at the end of each series. The
 ``prediction_length`` for a given (freq, term) follows GIFT-Eval's
 canonical ``base × multiplier`` rule via
-:func:`benchmark_utils.forecasting_constants.gift_eval_prediction_length`.
+``gift_eval_prediction_length``.
 
 Data contract output mirrors :mod:`datasets.monash`.
 """
@@ -93,15 +93,60 @@ from pathlib import Path
 
 import numpy as np
 from benchopt import BaseDataset, config
+from datasets import Dataset as HFDataset, concatenate_datasets
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_constants import (
+    _NORMALIZE_BASE,
+    _PANDAS_ALIAS_RE,
+    gluonts_seasonality,
+)
+from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    gift_eval_seasonality,
-    gift_eval_prediction_length,
+    GLUONTS_METRICS,
+    Protocol,
+    protocol_metrics,
 )
 from benchmark_utils.windowing import build_forecasting_data
+
+
+# GIFT-Eval prediction length per pandas freq (gift_eval.data), scaled by
+# the term multiplier. m4 datasets use the M4-competition horizons.
+GIFT_EVAL_PRED_LENGTH_MAP: dict[str, int] = {
+    "M":  12, "MS": 12,
+    "W":   8, "W-SUN": 8, "W-MON": 8,
+    "D":  30,
+    "H":  48, "6H": 48,
+    "T":  48, "5T": 48, "10T": 48, "15T": 48, "30T": 48,
+    "S":  60, "4S": 60,
+    "Q":   8, "Q-DEC": 8,
+    "A":   4, "A-DEC": 4,
+    "Y":   4,
+}  # fmt: skip
+M4_PRED_LENGTH_MAP: dict[str, int] = {
+    "A": 6, "Y": 6, "Q": 8, "M": 18, "W": 13, "D": 14, "H": 48,
+}  # fmt: skip
+GIFT_EVAL_TERM_MULTIPLIER = {"short": 1, "medium": 10, "long": 15}
+
+
+def gift_eval_prediction_length(freq: str, term: str, dataset_name: str = "") -> int:
+    """GIFT-Eval prediction length of a (freq, term) pair.
+
+    An alias missing from the map falls back to its base unit ("30T" -> "T",
+    "QE-DEC" -> "Q"), then to 48.
+    """
+    if term not in GIFT_EVAL_TERM_MULTIPLIER:
+        raise ValueError(
+            f"term must be one of {list(GIFT_EVAL_TERM_MULTIPLIER)}; got {term!r}"
+        )
+    pred_length_map = (
+        M4_PRED_LENGTH_MAP if "m4" in dataset_name else GIFT_EVAL_PRED_LENGTH_MAP
+    )
+    m = _PANDAS_ALIAS_RE.match(freq.split("-", 1)[0])
+    head = _NORMALIZE_BASE.get(m.group(2), m.group(2)) if m else ""
+    base = pred_length_map.get(freq) or pred_length_map.get(head, 48)
+    return base * GIFT_EVAL_TERM_MULTIPLIER[term]
 
 
 # Window count of the GIFT-Eval test protocol (gift_eval.data:
@@ -222,6 +267,17 @@ def _to_time_major(values: np.ndarray) -> np.ndarray:
     raise ValueError(f"Unsupported covariate shape: {values.shape}")
 
 
+# Scores as GIFT-Eval does: gluonts 0.15.1 ``evaluate_model(axis=None)``.
+PROTOCOL = Protocol(
+    name="gluonts",
+    metrics=GLUONTS_METRICS,
+    unit="all",
+    history_nan="pairwise",
+    short_history="lag1",
+    ratio_eps=None,
+)
+
+
 class Dataset(BaseDataset):
     """GIFT-Eval forecasting dataset (loaded from HF Salesforce/GiftEval).
 
@@ -238,7 +294,7 @@ class Dataset(BaseDataset):
         ``long``.
     prediction_length : int or None
         Explicit override. ``None`` → resolved from (freq, term) via
-        :func:`benchmark_utils.forecasting_constants.gift_eval_prediction_length`.
+        ``gift_eval_prediction_length``.
     n_windows : int or "gifteval"
         Number of rolling evaluation windows per series. The default
         ``"gifteval"`` follows the GIFT-Eval protocol:
@@ -324,8 +380,6 @@ class Dataset(BaseDataset):
         return reason
 
     def get_data(self):
-        from datasets import Dataset as HFDataset, concatenate_datasets
-
         arrow_files = self._snapshot()
         if not arrow_files:
             raise ValueError(
@@ -346,10 +400,9 @@ class Dataset(BaseDataset):
                 f"GIFT-Eval dataset {self.dataset_name!r} returned 0 series."
             )
 
-        # Frequency / seasonality — every series in a GIFT-Eval subset
-        # shares the same freq, so taking it from the first entry is safe.
+        # Every series of a GIFT-Eval subset shares the first entry's freq.
         pandas_freq = ds[0].get("freq") or "D"
-        seasonality = gift_eval_seasonality(pandas_freq)
+        seasonality = gluonts_seasonality(pandas_freq)
 
         pred_len = self.prediction_length
         if pred_len is None:
@@ -392,7 +445,7 @@ class Dataset(BaseDataset):
                 covariates=Covariates(hist_covars=past_covars_list or None),
             ),
             task=self.task,
-            metrics=list(FORECASTING_METRICS),
+            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=seasonality,

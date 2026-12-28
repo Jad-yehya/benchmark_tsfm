@@ -78,3 +78,23 @@ def test_to_time_major():
     )
     with pytest.raises(ValueError):
         gifteval._to_time_major(np.zeros((2, 2, 2)))
+
+
+def test_gift_eval_prediction_length_terms():
+    assert gifteval.gift_eval_prediction_length("H", "short") == 48
+    assert gifteval.gift_eval_prediction_length("5T", "medium") == 480
+    assert gifteval.gift_eval_prediction_length("H", "long") == 720
+    # Multiplied aliases missing from the map fall back to their base.
+    assert gifteval.gift_eval_prediction_length("20T", "short") == 48
+    with pytest.raises(ValueError):
+        gifteval.gift_eval_prediction_length("H", "weekly")
+
+
+def test_gift_eval_prediction_length_m4():
+    # m4 datasets follow the M4-competition horizons, not the generic map.
+    assert gifteval.gift_eval_prediction_length("A", "short", "m4_yearly/A") == 6
+    assert gifteval.gift_eval_prediction_length("Q", "short", "m4_quarterly/Q") == 8
+    assert gifteval.gift_eval_prediction_length("M", "short", "m4_monthly/M") == 18
+    assert gifteval.gift_eval_prediction_length("W", "short", "m4_weekly/W") == 13
+    assert gifteval.gift_eval_prediction_length("D", "short", "m4_daily/D") == 14
+    assert gifteval.gift_eval_prediction_length("H", "short", "m4_hourly/H") == 48

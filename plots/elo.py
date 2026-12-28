@@ -66,7 +66,7 @@ class Plot(BasePlot):
     ---------
     Per-metric direction comes from ``benchmark_utils.metrics.is_higher_better``
     (the single source of truth, re-exported by the objective). Lower-is-better
-    metrics (FEV's SQL/MASE/WAPE/WQL and most forecasting losses) are used as-is;
+    metrics (the forecasting SQL, MASE and WQL) are used as-is;
     higher-is-better metrics (accuracy, AUC, F1, …) are negated before the
     pairwise tally so that the win logic stays lower-is-better throughout.
     """

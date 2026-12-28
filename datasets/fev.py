@@ -42,10 +42,11 @@ from benchopt import BaseDataset, config
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
-from benchmark_utils.forecasting_constants import (
+from benchmark_utils.forecasting_constants import autogluon_seasonality
+from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
-    autogluon_seasonality,
-    from_pandas,
+    Protocol,
+    protocol_metrics,
 )
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
@@ -175,6 +176,17 @@ def _static_covariates(df, cols) -> "list[np.ndarray] | None":
 
 
 
+# Scores as fev-bench does, with ``epsilon: 1.0`` on WAPE and WQL.
+PROTOCOL = Protocol(
+    name="fev",
+    metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"), ("wape", "nd")),
+    unit="window",
+    history_nan="pairwise",
+    short_history="undefined",
+    ratio_eps=1.0,
+)
+
+
 class Dataset(BaseDataset):
     """AutoGluon fev forecasting dataset.
 
@@ -269,7 +281,6 @@ class Dataset(BaseDataset):
         # whole config (FEV groups by freq at the directory level for
         # nested configs, and flat configs are single-freq).
         inferred_freq = _infer_freq(df.iloc[0]["timestamp"])
-        canonical_freq, _, _ = from_pandas(inferred_freq)
 
         pred_len = self.prediction_length or task["horizon"]
         n_windows = self.n_windows or task["num_windows"]
@@ -313,10 +324,9 @@ class Dataset(BaseDataset):
                 covariates=covariates,
             ),
             task=self.task,
-            # fev_sql first: benchopt reports the first metric as ``value``.
-            metrics=["fev_sql", "fev_mase", "fev_wql", *FORECASTING_METRICS],
+            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
             prediction_length=pred_len,
-            freq=canonical_freq,
+            freq=inferred_freq,
             seasonality=task["seasonality"],
             baseline_seasonality=_baseline_seasonality(
                 task["seasonality"], inferred_freq

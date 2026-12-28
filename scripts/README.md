@@ -55,11 +55,12 @@ python scripts/import_fev_bench.py --out data/fev_full.parquet
 A parquet matching this repo's `objective.py` schema:
 
 - `objective_name = "Forecasting"`
-- `solver_name`   = `"<model>[framework_version=...]"`
+- `solver_name`   = `"<model>[framework_version=...,source=fev-bench]"`
 - `dataset_name`  = `"FEV[task=...,horizon=...,n_windows=...,seasonality=...,eval_metric=...]"`
 - `time`          = `training_time_s + inference_time_s`
-- `objective_<m>` columns for SQL, MASE, WAPE, WQL, training_time_s,
-  inference_time_s, test_error
+- `objective_fev_<m>` columns for SQL, MASE, WAPE and WQL, the same names
+  as our `fev_*` parity metrics, and `objective_<m>` for training_time_s,
+  inference_time_s and test_error
 - `p_dataset_*`, `p_solver_*` parameter columns
 - Environment placeholders (`platform`, `version-*`, `run_date`, …)
 

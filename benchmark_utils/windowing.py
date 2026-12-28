@@ -1,18 +1,10 @@
 """Rolling-window utilities for forecasting evaluation.
 
-`make_forecasting_splits` returns the full series alongside per-series
-cutoff indexes and target horizons. This shape matches the batched
-adapter contract: a forecaster gets the whole history per series plus
-the list of cutoffs at which it should forecast.
-
-Outputs
--------
-series_full     : List[np.ndarray (T_i, C)]
-cutoff_indexes  : List[List[int]] — for each series, the timestep
-                  indexes at which a forecast starts (i.e. ``x[:cutoff]``
-                  is the history available to the model).
-targets         : List[np.ndarray (n_cutoffs_i, prediction_length, C)]
-                  ground-truth windows aligned with cutoff_indexes.
+`make_forecasting_splits` returns the full series ``(T_i, C)``, the cutoffs of
+each series (``x[:cutoff]`` is the history a forecast starts from) and the
+``(n_cutoffs_i, prediction_length, C)`` targets of each series. Per-window
+helpers return one row per window, series-major then cutoff-minor, the order
+of the flattened forecast.
 """
 
 from typing import List, Optional, Tuple
@@ -61,6 +53,68 @@ def impute_nan(series: np.ndarray, history_end: int | None = None) -> np.ndarray
         observed = history_end is None or first < history_end
         col[:first] = col[first] if observed else 0.0
     return series
+
+
+def window_contexts(
+    series_list: List[np.ndarray],
+    cutoff_indexes: List[List[int]],
+    nan_masks: Optional[List[np.ndarray]] = None,
+) -> List[np.ndarray]:
+    """History ``x[:cutoff]`` of each window, in row order, with NaN put back
+    where ``nan_masks`` marks an imputed value."""
+    if nan_masks is None:
+        nan_masks = [None] * len(series_list)
+    contexts = []
+    for series, cutoffs, mask in zip(series_list, cutoff_indexes, nan_masks):
+        series = np.asarray(series)
+        if mask is not None and mask.any():
+            series = np.where(mask, np.nan, series)
+        contexts.extend(series[:cutoff] for cutoff in cutoffs)
+    return contexts
+
+
+def window_row_index(cutoff_indexes: List[List[int]]) -> np.ndarray:
+    """(series index, window index counted from the series end, 0 = last
+    window) of each window, flattened series-major then cutoff-minor.
+
+    Returns
+    -------
+    np.ndarray (M, 2) of int64
+    """
+    return np.array(
+        [
+            (i, len(cutoffs) - 1 - rank)
+            for i, cutoffs in enumerate(cutoff_indexes)
+            for rank in np.argsort(np.argsort(cutoffs))
+        ],
+        dtype=np.int64,
+    ).reshape(-1, 2)
+
+
+def forecast_metric_inputs(
+    series_list: List[np.ndarray],
+    y_test: List[np.ndarray],
+    cutoff_indexes: List[List[int]],
+    nan_masks: Optional[List[np.ndarray]] = None,
+) -> Tuple[np.ndarray, dict]:
+    """What the forecasting metrics score, in the row order of the flattened
+    forecast: the (M, H, C) targets, NaN where ``nan_masks`` marks an imputed
+    value, and the ``contexts`` and ``row_index`` keywords."""
+    y_true = np.concatenate([np.asarray(y) for y in y_test], axis=0)
+    if nan_masks:
+        H = y_true.shape[1]
+        imputed = np.concatenate(
+            [
+                np.stack([mask[c : c + H] for c in cutoffs])
+                for mask, cutoffs in zip(nan_masks, cutoff_indexes)
+            ]
+        )
+        y_true = np.where(imputed, np.nan, y_true)
+    kwargs = dict(
+        contexts=window_contexts(series_list, cutoff_indexes, nan_masks),
+        row_index=window_row_index(cutoff_indexes),
+    )
+    return y_true, kwargs
 
 
 def windows_by_distance_to_end(

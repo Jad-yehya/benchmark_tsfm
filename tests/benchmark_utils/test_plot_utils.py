@@ -8,7 +8,7 @@ from plots.head_to_head import Plot as HeadToHead
 from plots.leaderboard import Plot as Leaderboard
 from plots.leaderboard import leaderboard_columns, leaderboard_rows
 
-WQL, ACC = "objective_wql", "objective_balanced_accuracy"
+SQL, ACC = "objective_sql", "objective_balanced_accuracy"
 METRIC = 7  # first metric column of the leaderboard
 
 
@@ -22,12 +22,12 @@ def _results():
             "dataset_name": dataset,
             "time": 1.0,
             # Accuracy is higher-is-better: flip the loss.
-            col: loss[solver] if col == WQL else 1 / loss[solver],
+            col: loss[solver] if col == SQL else 1 / loss[solver],
         }
-        for col, datasets in {WQL: ["F1", "F2", "F3"], ACC: ["C1", "C2", "C3"]}.items()
+        for col, datasets in {SQL: ["F1", "F2", "F3"], ACC: ["C1", "C2", "C3"]}.items()
         for dataset in datasets
         for solver in loss
-        if (solver, col) != ("ClfOnly", WQL)
+        if (solver, col) != ("ClfOnly", SQL)
     )
 
 
@@ -49,7 +49,7 @@ def test_leaderboards():
         assert rows[names.index("*SeasonalNaive*")][2] == 1000
 
     # Forecasting metrics are relative to the baseline, lower is better.
-    assert leaderboard_columns(df, "forecasting")[METRIC] == "rWQL ↓"
+    assert leaderboard_columns(df, "forecasting")[METRIC] == "rSQL ↓"
     assert _metric(leaderboard_rows(df, "forecasting")) == {
         "Best": 0.5, "*SeasonalNaive*": 1, "Worst": 1.5
     }
@@ -64,7 +64,7 @@ def test_head_to_head_and_dataset_scores():
 
     # "dataset (metric ↑)" is parsed back by html/leaderboard.mako.html.
     columns = DatasetScores().get_metadata(df, "overall")["columns"]
-    assert columns[1] == "F1 (WQL ↓)" and columns[-1] == "C3 (Bal. Acc ↑)"
+    assert columns[1] == "F1 (SQL ↓)" and columns[-1] == "C3 (Bal. Acc ↑)"
     assert DatasetScores().plot(df, "overall")[0] == ["Best", 1, 1, 1, 1, 1, 1]
 
 
@@ -80,30 +80,30 @@ def test_failed_run_scores_worst():
 
 def test_dataset_without_the_primary_metric():
     df = _results()
-    # Like Enedis: forecasting datasets that report MAE but no WQL.
-    other = df[df[WQL].notna()].rename(columns={WQL: "objective_mae"})
+    # Forecasting datasets that report MASE but no SQL.
+    other = df[df[SQL].notna()].rename(columns={SQL: "objective_mase"})
     other = other.assign(dataset_name="E" + other["dataset_name"])
     df = pd.concat([df, other], ignore_index=True)
 
     scores, metric_of, _ = board_scores(df, "forecasting")
     assert list(scores.columns) == ["EF1", "EF2", "EF3", "F1", "F2", "F3"]
-    assert metric_of["F1"] == (WQL, "WQL")
-    assert metric_of["EF1"] == ("objective_mae", "MAE")
+    assert metric_of["F1"] == (SQL, "SQL")
+    assert metric_of["EF1"] == ("objective_mase", "MASE")
     # Each metric is aggregated over the datasets that report it.
     columns = leaderboard_columns(df, "forecasting")
-    assert columns[METRIC:METRIC + 2] == ["rWQL ↓", "rMAE ↓"]
+    assert columns[METRIC:METRIC + 2] == ["rSQL ↓", "rMASE ↓"]
 
 
 def test_relative_metric_has_the_same_baseline_on_every_board():
     df = _results()
     # Like SeasonalNaive, a baseline that only runs the forecasting task is
     # not on the overall board, but its metrics are still relative to it.
-    df = df[(df["solver_name"] != "SeasonalNaive") | df[WQL].notna()]
-    assert leaderboard_columns(df, "overall")[METRIC] == "rWQL ↓"
+    df = df[(df["solver_name"] != "SeasonalNaive") | df[SQL].notna()]
+    assert leaderboard_columns(df, "overall")[METRIC] == "rSQL ↓"
     assert _metric(leaderboard_rows(df, "overall")) == {"Best": 0.5, "Worst": 1.5}
     # Without any baseline, the metric is the plain mean.
     df = df[df["solver_name"] != "SeasonalNaive"]
-    assert leaderboard_columns(df, "forecasting")[METRIC] == "WQL ↓"
+    assert leaderboard_columns(df, "forecasting")[METRIC] == "SQL ↓"
 
 
 def test_no_board():
