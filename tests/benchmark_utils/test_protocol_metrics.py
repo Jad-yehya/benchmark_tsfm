@@ -10,18 +10,29 @@ then the mean over the non-NaN cells). None is a dependency, so they are
 hardcoded.
 """
 
+import inspect
 import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
+from benchopt.benchmark import Benchmark
 
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.covariates import Covariates
-from benchmark_utils.forecasting_metrics import protocol_metrics
+from benchmark_utils.forecasting_metrics import FORECASTING_METRICS, protocol_metrics
 from benchmark_utils.outputs import ForecastOutput
 from benchmark_utils.windowing import forecast_metric_inputs
-from tests.dataset_protocols import METRICS, PROTOCOLS
+
+# The parity protocols, read from their dataset files, and every metric by name.
+BENCHMARK = Benchmark(Path(__file__).parents[2])
+_DATASETS = BENCHMARK.check_dataset_patterns(
+    ["GiftEval", "FEV", "TIME"], class_only=True
+)
+PROTOCOLS = {p.name: p for p in (inspect.getmodule(D).PROTOCOL for D in _DATASETS)}
+METRICS = dict(FORECASTING_METRICS)
+for _p in PROTOCOLS.values():
+    METRICS |= {m.__name__: m for m in protocol_metrics(_p)}
 
 # Chronos-2's 21 levels, as float32 (so they only match within 1e-6).
 CHRONOS2_LEVELS = tuple(
@@ -190,9 +201,7 @@ class _Replay(BaseTSFMAdapter):
 
 
 def test_objective_passes_contexts_and_row_index():
-    from benchopt.benchmark import Benchmark
-
-    Objective = Benchmark(Path(__file__).parents[2]).get_benchmark_objective()
+    Objective = BENCHMARK.get_benchmark_objective()
     case, expected = CASES[1]
     H = case["H"]
     series, cutoffs = case["series"], case["cutoffs"]
