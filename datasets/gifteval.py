@@ -93,6 +93,7 @@ from pathlib import Path
 
 import numpy as np
 from benchopt import BaseDataset, config
+from datasets import Dataset as HFDataset, concatenate_datasets
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
@@ -379,8 +380,6 @@ class Dataset(BaseDataset):
         return reason
 
     def get_data(self):
-        from datasets import Dataset as HFDataset, concatenate_datasets
-
         arrow_files = self._snapshot()
         if not arrow_files:
             raise ValueError(

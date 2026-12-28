@@ -80,4 +80,3 @@ def test_leaky_model_is_disqualified(objective):
     assert result["leakage"] == 1.0
     assert result["sql"] == float("inf")
     assert result["mase"] == float("inf")
-    assert result["value"] == float("inf")

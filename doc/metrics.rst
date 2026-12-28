@@ -2,8 +2,7 @@ Metrics
 =======
 
 A dataset lists the metrics it is scored with in the ``metrics`` key of
-``get_data``. The first one is the objective's ``value``, which benchopt
-monitors. All metrics are lower is better, except those flagged below.
+``get_data``. All metrics are lower is better, except those flagged below.
 
 .. _forecasting-metrics:
 
@@ -11,8 +10,8 @@ Forecasting
 -----------
 
 Every forecasting dataset reports the three tsradar metrics ``sql``, ``mase``
-and ``wql``, computed the same way on every dataset. ``sql`` comes first, so
-it is the ``value`` and ranks the leaderboard. GIFT-Eval, fev-bench and TIME
+and ``wql``, computed the same way on every dataset. ``sql`` ranks the
+leaderboard. GIFT-Eval, fev-bench and TIME
 also report parity metrics named ``<protocol>_<metric>``, which reproduce how
 each benchmark scores its own leaderboard. The engine and the tsradar metrics
 are in ``benchmark_utils/forecasting_metrics.py``. Each parity protocol is

@@ -41,7 +41,6 @@ class Objective(BaseObjective):
             "name": [
                 "monash",
                 "time",
-                "gifteval",
                 "ucr",
                 "yahoo",
                 "mitdb",
@@ -92,8 +91,7 @@ class Objective(BaseObjective):
             The task of the dataset.
         metrics : list of str or callable
             Names from ``benchmark_utils.metrics.ALL_METRICS``, or metric
-            functions reported under their ``__name__``. The first one is
-            reported as ``value``.
+            functions reported under their ``__name__``.
         cutoff_indexes : list of list of int, optional
             Forecasting only: the cutoffs of each test series.
         covariates : Covariates, optional
@@ -153,9 +151,9 @@ class Objective(BaseObjective):
         -------
         result : dict
             One value per name of ``metrics``, and ``predict_time``. For
-            forecasting, also ``value`` (the first metric) and ``leakage``:
-            a model whose forecasts depend on targets past the cutoff gets
-            ``leakage = 1`` and every metric ``+inf``.
+            forecasting, also ``leakage``: a model whose forecasts depend on
+            targets past the cutoff gets ``leakage = 1`` and every metric
+            ``+inf``.
         """
         # The adapter predicts here, so the inference cost is timed here. The
         # forecasting leakage probe is left out of it.
@@ -195,7 +193,6 @@ class Objective(BaseObjective):
         report = detect_forecast_leakage(model, forecast_input, baseline=output)
         if report.leaked:
             return {name: float("inf") for name in self.metrics} | {
-                "value": float("inf"),
                 "leakage": 1.0,
                 "predict_time": predict_time,
             }
@@ -215,8 +212,6 @@ class Objective(BaseObjective):
         }
         result["leakage"] = 0.0
         result["predict_time"] = predict_time
-        # benchopt monitors ``value``: the first metric.
-        result["value"] = result[next(iter(self.metrics))]
         return result
 
     # --- classification ------------------------------------------------

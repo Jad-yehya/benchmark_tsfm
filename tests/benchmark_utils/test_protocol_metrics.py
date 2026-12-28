@@ -198,7 +198,6 @@ def test_objective_passes_contexts_and_row_index():
     )
     result = obj.evaluate_result(_Replay(forecast))
     _assert_close(result, {k: v for k, v in expected.items() if k in result})
-    assert result["value"] == result["gluonts_mase"]
     assert "gluonts_crps" in result and "fev_sql" not in result
 
 

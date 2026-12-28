@@ -58,7 +58,6 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     assert data["cutoff_indexes"] == [[27 + 30 * w for w in range(9)]]
     assert data["X_train"][0].shape == (27, 2)
     assert data["y_test"][0].shape == (9, 30, 2)
-    assert data["metrics"][0] == "sql"  # the objective's ``value``
     names = [getattr(m, "__name__", m) for m in data["metrics"]]
     assert names == ["sql", "mase", "wql"] + [
         f"time_{exposed}" for exposed, _ in time_ds.PROTOCOL.metrics
