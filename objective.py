@@ -14,7 +14,6 @@ from typing import Any
 import numpy as np
 from benchopt import BaseObjective
 
-from benchmark_utils.forecasting_metrics import protocol_metrics
 from benchmark_utils.metrics import (  # noqa: F401  (re-exported)
     ALL_METRICS,
     HIGHER_IS_BETTER,
@@ -67,7 +66,6 @@ class Objective(BaseObjective):
         metrics,
         cutoff_indexes=None,
         covariates=None,
-        protocol=None,
         **meta,
     ):
         """Store the data returned by ``Dataset.get_data``.
@@ -92,16 +90,14 @@ class Objective(BaseObjective):
         task : {"forecasting", "classification", "anomaly_detection", \
 "event_detection"}
             The task of the dataset.
-        metrics : list of str
-            Names from ``benchmark_utils.metrics.ALL_METRICS``. The first one
-            is reported as ``value``.
+        metrics : list of str or callable
+            Names from ``benchmark_utils.metrics.ALL_METRICS``, or metric
+            functions reported under their ``__name__``. The first one is
+            reported as ``value``.
         cutoff_indexes : list of list of int, optional
             Forecasting only: the cutoffs of each test series.
         covariates : Covariates, optional
             Forecasting only: static, past and future covariates.
-        protocol : Protocol, optional
-            Forecasting only: the benchmark protocol the dataset reproduces.
-            Its metrics are reported after ``metrics``.
         **meta
             Passed on to the solver: ``prediction_length`` and ``freq`` for
             forecasting, ``n_classes`` for classification and event
@@ -116,9 +112,10 @@ class Objective(BaseObjective):
         self.cutoff_indexes = cutoff_indexes
         self.covariates = covariates if covariates is not None else Covariates()
         self.task = task
-        self.metrics = {name: ALL_METRICS[name] for name in metrics}
-        if protocol is not None:
-            self.metrics |= protocol_metrics(protocol)
+        self.metrics = {
+            getattr(m, "__name__", m): ALL_METRICS[m] if isinstance(m, str) else m
+            for m in metrics
+        }
         self.meta = meta  # freq, prediction_length, n_classes, …
 
     # ------------------------------------------------------------------

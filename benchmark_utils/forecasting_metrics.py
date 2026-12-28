@@ -13,104 +13,26 @@ from benchmark_utils.forecasting_constants import (
 )
 from benchmark_utils.outputs import ForecastOutput
 
-
-@dataclass(frozen=True)
-class Protocol:
-    """How one benchmark scores forecasts. The defaults are tsradar's.
-
-    The knobs are described in
-    https://benchopt.github.io/tsradar/metrics.html#parity-protocols.
-    """
-
-    name: str  # metric prefix
-    # (exposed name, core metric in ``_METRICS``), primary first
-    metrics: tuple
-    unit: str = "series"  # "all" | "window" | "cell" | "series"
-    history_nan: str = "pairwise"  # "pairwise" | "collapse"
-    short_history: str = "lag1"  # "lag1" | "undefined"
-    ratio_eps: "float | None" = None
-
-
-# The default, reported the same way on every forecasting dataset. A dataset
-# that reproduces a benchmark also defines that benchmark's ``Protocol``, which
-# aligns each metric with the way the benchmark computes it.
-TSRADAR = Protocol(
-    name="tsradar", metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"))
-)
-
-# The metrics gluonts reports, scored by GIFT-Eval and TIME.
-GLUONTS_METRICS = (
-    ("mase", "mase"),
-    ("crps", "wql"),
-    ("mae", "mae"),
-    ("mse", "mse"),
-    ("rmse", "rmse"),
-    ("nd", "nd"),
-    ("smape", "smape"),
-    ("mape", "mape"),
-)
-
-
-_MEDIAN = CANONICAL_QUANTILE_LEVELS.index(0.5)
-
-
-def _level_columns(forecast: ForecastOutput, name: str):
-    """Stacked (M, H, C, Q) quantiles and the column of each level 0.1..0.9."""
-    if len(forecast.quantiles) != 1:
-        forecast = forecast.flatten()
-    if not forecast.quantiles:
-        raise ValueError("ForecastOutput is empty, no predictions to score")
-    quants = forecast.quantiles[0]
-    levels = np.asarray(forecast.quantile_levels, dtype=np.float64)
-    if levels.shape == (1,) and abs(levels[0] - 0.5) <= 1e-6:
-        return quants, [0] * len(CANONICAL_QUANTILE_LEVELS)
-    cols = []
-    for q in CANONICAL_QUANTILE_LEVELS:
-        match = np.flatnonzero(np.abs(levels - q) <= 1e-6)
-        if match.size != 1:
-            raise ValueError(
-                f"{name} metrics need the quantile levels "
-                f"{CANONICAL_QUANTILE_LEVELS} (or a median-only point forecast); "
-                f"level {q} is missing from the forecast's {levels.tolist()}."
-            )
-        cols.append(int(match[0]))
-    return quants, cols
-
-
-class _Inputs:
-    """Truth, forecast and validity, shared by every metric of one call."""
-
-    def __init__(self, name: str, y_true, forecast: ForecastOutput):
-        self.quants, self.cols = _level_columns(forecast, name)
-        self.gt = np.asarray(y_true, dtype=np.float64)  # (M, H, C)
-        self.median = self.quantile(_MEDIAN)
-        with np.errstate(invalid="ignore", over="ignore"):
-            self.err = self.gt - self.median
-        self.valid = np.isfinite(self.gt)
-
-    def quantile(self, k: int) -> np.ndarray:
-        """(M, H, C) float64 forecast of level ``CANONICAL_QUANTILE_LEVELS[k]``."""
-        return self.quants[..., self.cols[k]].astype(np.float64)
-
-    def forecast_is_finite(self) -> bool:
-        return bool(np.isfinite(self.quants[..., sorted(set(self.cols))]).all())
+# ---------------------------------------------------------------------------
+# Statistics
+# ---------------------------------------------------------------------------
 
 
 def _seasonal_scale(contexts, n_variates: int, seasonality: int, protocol):
     """(M, C) seasonal-naive MAE of each row's history, NaN where undefined or 0."""
-    m = int(seasonality)
+    period = int(seasonality)
     scale = np.full((len(contexts), n_variates), np.nan)
     for row, ctx in enumerate(contexts):
         ctx = np.asarray(ctx, dtype=np.float64).reshape(len(ctx), -1)
         if protocol.history_nan == "collapse":
             for v in range(n_variates):
                 c = ctx[np.isfinite(ctx[:, v]), v]
-                if len(c) > m:
-                    s = np.mean(np.abs(c[m:] - c[:-m]))
+                if len(c) > period:
+                    s = np.mean(np.abs(c[period:] - c[:-period]))
                     if s > 0:
                         scale[row, v] = s
             continue
-        lag = 1 if protocol.short_history == "lag1" and m >= len(ctx) else m
+        lag = 1 if protocol.short_history == "lag1" and period >= len(ctx) else period
         if len(ctx) <= lag:
             continue
         diff = np.abs(ctx[lag:] - ctx[:-lag])
@@ -124,8 +46,8 @@ def _seasonal_scale(contexts, n_variates: int, seasonality: int, protocol):
 def _quantile_losses(inp):
     """One (M, H, C) array of ``QL_q = 2 pinball_q`` per level."""
     losses = []
-    for k, q in enumerate(CANONICAL_QUANTILE_LEVELS):
-        diff = inp.gt - inp.quantile(k)
+    for q in CANONICAL_QUANTILE_LEVELS:
+        diff = inp.gt - inp.quantile_level(q)
         losses.append(2 * np.maximum(q * diff, (q - 1.0) * diff))
     return losses
 
@@ -156,11 +78,61 @@ _METRICS = {
     "sql": _Metric("mean", _quantile_losses, scaled=True, per_level=True),
 }
 
+# ---------------------------------------------------------------------------
+# Inputs and aggregation
+# ---------------------------------------------------------------------------
 
-class _Units:
-    """Per-unit sums, as a (G, C) array: G is 1 (``unit="all"``, pooled
-    over variates too), the number of windows (``"window"``) or of rows
-    (``"cell"`` and ``"series"``)."""
+
+class _ScoreInputs:
+    """Truth, forecast and validity, shared by every metric of one call."""
+
+    def __init__(self, name: str, y_true, forecast: ForecastOutput):
+        self.quants, self.cols = self._level_columns(forecast, name)
+        self.gt = np.asarray(y_true, dtype=np.float64)  # (M, H, C)
+        self.median = self.quantile_level(0.5)
+        with np.errstate(invalid="ignore", over="ignore"):
+            self.err = self.gt - self.median
+        self.valid = np.isfinite(self.gt)
+
+    @staticmethod
+    def _level_columns(forecast: ForecastOutput, name: str):
+        """Stacked (M, H, C, Q) quantiles and the column of each level 0.1..0.9."""
+        if len(forecast.quantiles) != 1:
+            forecast = forecast.flatten()
+        if not forecast.quantiles:
+            raise ValueError("ForecastOutput is empty, no predictions to score")
+        quants = forecast.quantiles[0]
+        levels = np.asarray(forecast.quantile_levels, dtype=np.float64)
+        if levels.shape == (1,) and abs(levels[0] - 0.5) <= 1e-6:
+            return quants, dict.fromkeys(CANONICAL_QUANTILE_LEVELS, 0)
+        cols = {}
+        for q in CANONICAL_QUANTILE_LEVELS:
+            match = np.flatnonzero(np.abs(levels - q) <= 1e-6)
+            if match.size != 1:
+                raise ValueError(
+                    f"{name} metrics need the quantile levels "
+                    f"{CANONICAL_QUANTILE_LEVELS} (or a median-only point forecast). "
+                    f"Level {q} is missing from the forecast's {levels.tolist()}."
+                )
+            cols[q] = int(match[0])
+        return quants, cols
+
+    def quantile_level(self, q: float) -> np.ndarray:
+        """(M, H, C) float64 forecast of quantile level ``q``."""
+        return self.quants[..., self.cols[q]].astype(np.float64)
+
+    def forecast_is_finite(self) -> bool:
+        cols = sorted(set(self.cols.values()))
+        return bool(np.isfinite(self.quants[..., cols]).all())
+
+
+class _Aggregation:
+    """Average (M, H, C) values over the units of a protocol.
+
+    ``sum`` gives (G, C) per-unit totals: G is 1 for ``"all"`` (pooled over
+    variates too), the number of windows for ``"window"`` and the number of
+    rows for ``"cell"`` and ``"series"``. ``combine`` averages them into one value.
+    """
 
     def __init__(self, unit: str, n_rows: int, row_index, name: str):
         self.unit = unit
@@ -194,24 +166,24 @@ class _Units:
         counts = [keep[rows].sum(axis=(0, 1)) for rows in self.windows]
         return np.stack(totals), np.stack(counts)
 
+    def combine(self, values) -> float:
+        """Average (G, C) per-unit values into the task value."""
+        if self.unit == "all":
+            return float(values[0, 0])
+        if self.unit == "window":
+            return float(values.mean())
+        with warnings.catch_warnings():  # all-NaN series or task give NaN quietly
+            warnings.simplefilter("ignore", RuntimeWarning)
+            if self.unit == "series":
+                # Mean of each series over its rows and variates, NaN skipped.
+                _, series = np.unique(self.series, return_inverse=True)
+                ok = ~np.isnan(values)
+                total = np.bincount(series, np.where(ok, values, 0.0).sum(axis=1))
+                values = total / np.bincount(series, ok.sum(axis=1))
+            return float(np.nanmean(values))
 
-def _combine(units: _Units, values) -> float:
-    """Average (G, C) per-unit values into the task value."""
-    if units.unit == "all":
-        return float(values[0, 0])
-    if units.unit == "window":
-        return float(values.mean(axis=1).mean())
-    with warnings.catch_warnings():  # all-NaN series or task give NaN quietly
-        warnings.simplefilter("ignore", RuntimeWarning)
-        if units.unit == "series":
-            _, series = np.unique(units.series, return_inverse=True)
-            ok = ~np.isnan(values)
-            total = np.bincount(series, np.where(ok, values, 0.0).sum(axis=1))
-            values = total / np.bincount(series, ok.sum(axis=1))
-        return float(np.nanmean(values))
 
-
-def _unit_values(p, metric, name, inp, contexts, seasonality, units):
+def _unit_values(p, metric, name, inp, contexts, seasonality, agg):
     """Compute ``metric`` once per unit of protocol ``p`` (one per window,
     cell or series, or one in total), as a (n_units, C) array."""
     scale = None
@@ -232,13 +204,13 @@ def _unit_values(p, metric, name, inp, contexts, seasonality, units):
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         stats = metric.stat(inp)
         if metric.kind == "ratio":
-            den, n_den = units.sum(np.abs(inp.gt), inp.valid)
+            den, n_den = agg.sum(np.abs(inp.gt), inp.valid)
         values = []
         for x in stats if metric.per_level else [stats]:
             if metric.scaled and not scale_after:
                 x = x / scale[:, None, :]
             keep = inp.valid & np.isfinite(x) if drop else inp.valid
-            total, n = units.sum(x, keep)
+            total, n = agg.sum(x, keep)
             if metric.kind == "mean":
                 value = total / n
                 if scale_after:
@@ -255,6 +227,49 @@ def _unit_values(p, metric, name, inp, contexts, seasonality, units):
         return metric.post(value) if metric.post is not None else value
 
 
+# ---------------------------------------------------------------------------
+# Protocols
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Protocol:
+    """Protocol to score forecasts on one dataset.
+
+    To match published protocols, the ways to impute or average are described in
+    https://benchopt.github.io/tsradar/metrics.html#parity-protocols.
+    The defaults are tsradar's.
+    """
+
+    name: str  # metric prefix
+    # (exposed name, core metric in ``_METRICS``), primary first
+    metrics: tuple[tuple[str, str], ...]
+    unit: str = "series"  # "all" | "window" | "cell" | "series"
+    history_nan: str = "pairwise"  # "pairwise" | "collapse"
+    short_history: str = "lag1"  # "lag1" | "undefined"
+    ratio_eps: "float | None" = None
+
+
+# The default, reported the same way on every forecasting dataset. A dataset
+# that reproduces a benchmark also defines that benchmark's ``Protocol``, which
+# aligns each metric with the way the benchmark computes it.
+TSRADAR = Protocol(
+    name="tsradar", metrics=(("sql", "sql"), ("mase", "mase"), ("wql", "wql"))
+)
+
+# The metrics gluonts reports, scored by GIFT-Eval and TIME.
+GLUONTS_METRICS = (
+    ("mase", "mase"),
+    ("crps", "wql"),
+    ("mae", "mae"),
+    ("mse", "mse"),
+    ("rmse", "rmse"),
+    ("nd", "nd"),
+    ("smape", "smape"),
+    ("mape", "mape"),
+)
+
+
 def protocol_unit_values(
     p: Protocol,
     metric: str,
@@ -266,16 +281,16 @@ def protocol_unit_values(
 ):
     """Per-unit (G, C) values of a core ``metric``, no invalid-forecast rule."""
     name = f"{p.name}_{metric}"
-    inp = _Inputs(name, y_true, forecast)
-    units = _Units(p.unit, inp.gt.shape[0], row_index, name)
-    return _unit_values(p, _METRICS[metric], name, inp, contexts, seasonality, units)
+    inp = _ScoreInputs(name, y_true, forecast)
+    agg = _Aggregation(p.unit, inp.gt.shape[0], row_index, name)
+    return _unit_values(p, _METRICS[metric], name, inp, contexts, seasonality, agg)
 
 
 def _make_metric(p: Protocol, name: str, core: str):
     def metric(
         y_true, forecast, contexts=None, seasonality=1, freq=None, row_index=None
     ):
-        inp = _Inputs(name, y_true, forecast)
+        inp = _ScoreInputs(name, y_true, forecast)
         if not inp.forecast_is_finite():
             warnings.warn(
                 f"{name}: the forecast has NaN or inf values, which {p.name} "
@@ -284,12 +299,12 @@ def _make_metric(p: Protocol, name: str, core: str):
                 stacklevel=2,
             )
             return float("nan")
-        units = _Units(p.unit, inp.gt.shape[0], row_index, name)
+        agg = _Aggregation(p.unit, inp.gt.shape[0], row_index, name)
         lag = seasonality
         if p == TSRADAR and _METRICS[core].scaled:
             lag = gluonts_seasonality(freq)
-        values = _unit_values(p, _METRICS[core], name, inp, contexts, lag, units)
-        return _combine(units, values)
+        values = _unit_values(p, _METRICS[core], name, inp, contexts, lag, agg)
+        return agg.combine(values)
 
     metric.__name__ = metric.__qualname__ = name
     metric.__doc__ = f"``{core}`` scored as {p.name} does."
@@ -302,9 +317,6 @@ FORECASTING_METRICS = {
 }
 
 
-def protocol_metrics(p: Protocol) -> dict:
-    """Metrics of a benchmark protocol, named ``<protocol>_<metric>``."""
-    return {
-        f"{p.name}_{exposed}": _make_metric(p, f"{p.name}_{exposed}", core)
-        for exposed, core in p.metrics
-    }
+def protocol_metrics(p: Protocol) -> list:
+    """Metrics of a benchmark protocol, each named ``<protocol>_<metric>``."""
+    return [_make_metric(p, f"{p.name}_{exposed}", core) for exposed, core in p.metrics]

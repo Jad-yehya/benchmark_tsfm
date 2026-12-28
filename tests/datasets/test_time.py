@@ -59,7 +59,10 @@ def test_get_data_end_to_end(monkeypatch, tmp_path):
     assert data["X_train"][0].shape == (27, 2)
     assert data["y_test"][0].shape == (9, 30, 2)
     assert data["metrics"][0] == "sql"  # the objective's ``value``
-    assert data["protocol"] is time_ds.PROTOCOL
+    names = [getattr(m, "__name__", m) for m in data["metrics"]]
+    assert names == ["sql", "mase", "wql"] + [
+        f"time_{exposed}" for exposed, _ in time_ds.PROTOCOL.metrics
+    ]
     assert data["seasonality"] == 1  # gluonts: D -> 1
     assert "nan_mask" not in data
 

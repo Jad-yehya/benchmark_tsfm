@@ -104,9 +104,9 @@ Parity protocols
 ~~~~~~~~~~~~~~~~
 
 Each benchmark is reproduced by one ``Protocol``, the ``PROTOCOL`` of its
-dataset file. The dataset returns it as ``protocol`` in ``get_data``, and the
-objective reports its metrics after the tsradar ones. So the parity metrics
-appear only on their own benchmark.
+dataset file. The dataset lists ``protocol_metrics(PROTOCOL)`` after the
+tsradar metrics in ``metrics``, so the parity metrics appear only on their own
+benchmark.
 
 ========= =========== ============================================== ===================
 Protocol  Benchmark   Upstream code                                  Metrics

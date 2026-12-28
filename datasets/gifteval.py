@@ -105,6 +105,7 @@ from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
     GLUONTS_METRICS,
     Protocol,
+    protocol_metrics,
 )
 from benchmark_utils.windowing import build_forecasting_data
 
@@ -445,8 +446,7 @@ class Dataset(BaseDataset):
                 covariates=Covariates(hist_covars=past_covars_list or None),
             ),
             task=self.task,
-            metrics=list(FORECASTING_METRICS),
-            protocol=PROTOCOL,
+            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=seasonality,

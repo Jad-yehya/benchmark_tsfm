@@ -46,6 +46,7 @@ from benchmark_utils.forecasting_constants import autogluon_seasonality
 from benchmark_utils.forecasting_metrics import (
     FORECASTING_METRICS,
     Protocol,
+    protocol_metrics,
 )
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
@@ -323,8 +324,7 @@ class Dataset(BaseDataset):
                 covariates=covariates,
             ),
             task=self.task,
-            metrics=list(FORECASTING_METRICS),
-            protocol=PROTOCOL,
+            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
             prediction_length=pred_len,
             freq=inferred_freq,
             seasonality=task["seasonality"],

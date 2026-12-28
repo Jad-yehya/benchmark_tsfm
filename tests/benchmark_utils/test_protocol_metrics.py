@@ -17,6 +17,7 @@ import pytest
 
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.covariates import Covariates
+from benchmark_utils.forecasting_metrics import protocol_metrics
 from benchmark_utils.outputs import ForecastOutput
 from benchmark_utils.windowing import forecast_metric_inputs
 from tests.dataset_protocols import METRICS, PROTOCOLS
@@ -187,8 +188,7 @@ def test_objective_passes_contexts_and_row_index():
         cutoff_indexes=cutoffs,
         covariates=Covariates(),
         task="forecasting",
-        metrics=[],
-        protocol=PROTOCOLS["gluonts"],
+        metrics=protocol_metrics(PROTOCOLS["gluonts"]),
         prediction_length=H,
         freq="H",
         seasonality=case["seasonality"],

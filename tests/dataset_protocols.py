@@ -14,4 +14,4 @@ _DATASETS = Benchmark(Path(__file__).parents[1]).check_dataset_patterns(
 PROTOCOLS = {p.name: p for p in (inspect.getmodule(D).PROTOCOL for D in _DATASETS)}
 METRICS = dict(FORECASTING_METRICS)
 for _p in PROTOCOLS.values():
-    METRICS |= protocol_metrics(_p)
+    METRICS |= {m.__name__: m for m in protocol_metrics(_p)}
