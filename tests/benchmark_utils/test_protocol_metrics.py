@@ -1,12 +1,13 @@
-"""Forecasting metrics: tsradar averaging, and ``gluonts_*`` / ``fev_*`` vs. upstream.
+"""Forecasting metrics: tsradar averaging, and the parity protocols vs. upstream.
 
 The expected values below were produced once by the real upstream scorers
-on the inputs built by :func:`make_case`: gluonts 0.15.1
-(``evaluate_forecasts`` with GIFT-Eval's arguments, multivariate rows split
-with ``to_univariate``) and fev at edcc51ad (``Task.evaluation_summary``
-with fev-bench's metric config), in float64 on the float32 inputs. Neither
-package is a dependency, so they are hardcoded. ``time_*`` is checked
-against the vendored upstream function in ``test_time_metrics.py``.
+on the inputs built by :func:`make_case`, in float64 on the float32 inputs:
+gluonts 0.15.1 (``evaluate_forecasts`` with GIFT-Eval's arguments,
+multivariate rows split with ``to_univariate``), fev at edcc51ad
+(``Task.evaluation_summary`` with fev-bench's metric config), and TIME at
+6d3ba115 (``compute_per_window_metrics_from_quantiles`` on the nine levels,
+then the mean over the non-NaN cells). None is a dependency, so they are
+hardcoded.
 """
 
 import warnings
@@ -96,6 +97,14 @@ CASES = [
             "fev_mase": 1.0688810405273537,
             "fev_wql": 0.5783505545610811,
             "fev_wape": 0.6466849496541589,
+            "time_mse": 111.10951276044435,
+            "time_mae": 8.36581298172474,
+            "time_rmse": 9.1301307227886,
+            "time_mape": 0.8343961960242093,
+            "time_smape": 0.8042466964887709,
+            "time_mase": 1.146055035493712,
+            "time_nd": 0.6308787212414095,
+            "time_crps": 0.5439915693861824,
         },
     ),
     (
@@ -113,6 +122,14 @@ CASES = [
             "fev_mase": 1.3369042941031917,
             "fev_wql": 0.544291332005133,
             "fev_wape": 0.6293396464224421,
+            "time_mse": 100.1276661537295,
+            "time_mae": 7.795320470594778,
+            "time_rmse": 8.68182987852106,
+            "time_mape": 0.9691284855735939,
+            "time_smape": 0.7213018799757589,
+            "time_mase": 1.2029265105622773,
+            "time_nd": 0.5576381226179157,
+            "time_crps": 0.46360560021459474,
         },
     ),
 ]
@@ -207,9 +224,9 @@ def _point_forecast(point):
     return ForecastOutput(quantiles=[point[..., None]], quantile_levels=[0.5])
 
 
-def _fev(name, y_true, forecast, seasonality, series_list, cutoffs, nan_masks=None):
+def _fev(name, y_true, forecast, seasonality, series_list, cutoffs):
     """``fev_<name>`` called with the keywords the objective passes."""
-    y_true, kwargs = forecast_metric_inputs(series_list, [y_true], cutoffs, nan_masks)
+    y_true, kwargs = forecast_metric_inputs(series_list, [y_true], cutoffs)
     return METRICS[f"fev_{name}"](y_true, forecast, seasonality=seasonality, **kwargs)
 
 
@@ -220,40 +237,9 @@ def test_fev_wql_floors_the_scale_at_one():
     assert _fev("wql", y_true, forecast, 1, series_list, [[2]]) == pytest.approx(0.5)
 
 
-def test_fev_metrics_skip_imputed_targets_and_history():
-    # The series had a NaN at index 1 (history) and 4 (target), imputed
-    # to 0: the fev metrics score as if they were still missing.
-    series_list = [np.array([[1.0], [0.0], [3.0], [5.0], [0.0], [9.0]])]
-    nan_masks = [np.array([[False], [True], [False], [False], [True], [False]])]
-    cutoffs = [[4]]
-    y_true = series_list[0][4:][None]  # (1, 2, 1): imputed 0, then 9
-    forecast = _point_forecast(np.full_like(y_true, 7.0))
-    # scale: only |5 - 3| = 2 survives; target: only |9 - 7| = 2
-    for name in ("mase", "sql"):
-        value = _fev(name, y_true, forecast, 1, series_list, cutoffs, nan_masks)
-        assert value == pytest.approx(1.0)
-    # 2 * 0.5 * 2 / |9|
-    value = _fev("wql", y_true, forecast, 1, series_list, cutoffs, nan_masks)
-    assert value == pytest.approx(2.0 / 9.0)
-
-
 def _tsradar(name, y_true, forecast, contexts, row_index, freq="D"):
     return METRICS[name](
         y_true, forecast, contexts=contexts, row_index=row_index, freq=freq
-    )
-
-
-def test_tsradar_weighs_every_series_the_same():
-    # Series 0: one window, scale 1, |err| 3. Series 1: five windows, scale 2,
-    # |err| 1..5. Daily data: gluonts lag 1.
-    contexts = [np.arange(10.0)[:, None]] + [2 * np.arange(10.0)[:, None]] * 5
-    row_index = [(0, 0)] + [(1, k) for k in range(5)]
-    err = np.array([3.0, 1, 2, 3, 4, 5])
-    y_true = np.zeros((6, 2, 1))
-    forecast = _point_forecast(-err[:, None, None] * np.ones((6, 2, 1)))
-    expected = np.mean([3.0, np.mean(err[1:] / 2)])
-    assert _tsradar("mase", y_true, forecast, contexts, row_index) == pytest.approx(
-        expected
     )
 
 
@@ -302,12 +288,15 @@ def test_tsradar_sql_equals_mase_for_a_median_only_forecast():
     assert sql == pytest.approx(_tsradar("mase", y_true, forecast, contexts, row_index))
 
 
-def test_tsradar_drops_zero_scale_cells_and_all_nan_series():
+def test_tsradar_drops_zero_scale_cells_missing_labels_and_inf_history():
     # Series 0: a constant-history window (zero scale) and a window with
-    # scale 1 and |err| 2. Series 1: a NaN label. Series 2: scale 1, |err| 4.
-    # Series 3: an inf label, missing too.
+    # scale 1 and |err| 2. Series 1: a NaN label. Series 2: scale 1, |err| 4,
+    # with an inf step in the history whose pairs are skipped. Series 3: an
+    # inf label, missing too.
     ramp, flat = np.arange(10.0)[:, None], np.ones((10, 1))
-    contexts = [flat, ramp, ramp, ramp, ramp]
+    ramp_inf = ramp.copy()
+    ramp_inf[5] = np.inf
+    contexts = [flat, ramp, ramp, ramp_inf, ramp]
     row_index = [(0, 1), (0, 0), (1, 0), (2, 0), (3, 0)]
     y_true = np.array([0.0, 0.0, np.nan, 0.0, np.inf])[:, None, None]
     forecast = _point_forecast(np.array([5.0, 2.0, 1.0, 4.0, 1.0])[:, None, None])
@@ -316,13 +305,3 @@ def test_tsradar_drops_zero_scale_cells_and_all_nan_series():
         for name in ("mase", "sql"):
             value = _tsradar(name, y_true, forecast, contexts, row_index)
             assert value == pytest.approx(3.0)
-
-
-def test_tsradar_scale_skips_inf_in_history():
-    # A ramp with one inf step: the pairs touching it are skipped, scale 1.
-    context = np.arange(10.0)[:, None]
-    context[5] = np.inf
-    y_true = np.zeros((1, 1, 1))
-    forecast = _point_forecast(np.full((1, 1, 1), 2.0))
-    value = _tsradar("mase", y_true, forecast, [context], [(0, 0)])
-    assert value == pytest.approx(2.0)

@@ -270,22 +270,6 @@ GLUONTS_METRICS = (
 )
 
 
-def protocol_unit_values(
-    p: Protocol,
-    metric: str,
-    y_true,
-    forecast: ForecastOutput,
-    contexts=None,
-    seasonality=1,
-    row_index=None,
-):
-    """Per-unit (G, C) values of a core ``metric``, no invalid-forecast rule."""
-    name = f"{p.name}_{metric}"
-    inp = _ScoreInputs(name, y_true, forecast)
-    agg = _Aggregation(p.unit, inp.gt.shape[0], row_index, name)
-    return _unit_values(p, _METRICS[metric], name, inp, contexts, seasonality, agg)
-
-
 def _make_metric(p: Protocol, name: str, core: str):
     def metric(
         y_true, forecast, contexts=None, seasonality=1, freq=None, row_index=None

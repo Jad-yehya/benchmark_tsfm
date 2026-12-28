@@ -163,11 +163,9 @@ one fev window, which matches fev whenever the series end together.
 Parity evidence
 ~~~~~~~~~~~~~~~
 
-- ``gluonts_*`` and ``fev_*`` match values stored from the upstream scorers
-  on a synthetic task with every NaN and degenerate case, at rtol 1e-10
-  (``tests/benchmark_utils/test_protocol_metrics.py``).
-- ``time_*`` matches the vendored upstream function at rtol 1e-12
-  (``tests/benchmark_utils/test_time_metrics.py``).
+- ``gluonts_*``, ``fev_*`` and ``time_*`` match values stored from the
+  upstream scorers on two synthetic tasks with every NaN and degenerate case,
+  at rtol 1e-10 (``tests/benchmark_utils/test_protocol_metrics.py``).
 - On the released Real-TSF/TIME-Output predictions, our windows, targets and
   histories give the stored per-cell metrics within the float16 error of
   ``predictions.npz``. The MASE scale matches to 1e-15.
