@@ -43,11 +43,7 @@ from benchopt import BaseDataset, config
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_constants import autogluon_seasonality
-from benchmark_utils.forecasting_metrics import (
-    FORECASTING_METRICS,
-    Protocol,
-    protocol_metrics,
-)
+from benchmark_utils.forecasting_metrics import Protocol, protocol_metrics
 from benchmark_utils.windowing import MIN_CONTEXT, build_forecasting_data
 
 
@@ -325,7 +321,7 @@ class Dataset(BaseDataset):
                 covariates=covariates,
             ),
             task=self.task,
-            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
+            extra_metrics=protocol_metrics(PROTOCOL),
             prediction_length=pred_len,
             freq=inferred_freq,
             seasonality=task["seasonality"],

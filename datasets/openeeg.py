@@ -142,7 +142,6 @@ class Dataset(BaseDataset):
         return dict(
             **data,
             task=self.task,
-            metrics=["accuracy", "balanced_accuracy", "f1_weighted"],
             n_classes=DATASETS[self.dataset_name]["n_classes"],
             ch_names=list(info["ch_names"]),
             sfreq=float(info["sfreq"]),

@@ -103,7 +103,6 @@ from benchmark_utils.forecasting_constants import (
     gluonts_seasonality,
 )
 from benchmark_utils.forecasting_metrics import (
-    FORECASTING_METRICS,
     GLUONTS_METRICS,
     Protocol,
     protocol_metrics,
@@ -459,7 +458,7 @@ class Dataset(BaseDataset):
                 covariates=Covariates(hist_covars=past_covars_list or None),
             ),
             task=self.task,
-            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
+            extra_metrics=protocol_metrics(PROTOCOL),
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=seasonality,

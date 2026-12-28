@@ -11,7 +11,6 @@ y_train : np.ndarray (N,) int          class labels (0/1)
 X_test  : List[np.ndarray (4096, 1)]
 y_test  : np.ndarray (M,) int
 task    : "classification"
-metrics : ["accuracy", "balanced_accuracy", "f1_weighted"]
 n_classes : 2
 """
 
@@ -76,6 +75,5 @@ class Dataset(BaseDataset):
             X_test=X_test,
             y_test=y_test,
             task="classification",
-            metrics=["accuracy", "balanced_accuracy", "f1_weighted"],
             n_classes=2,
         )

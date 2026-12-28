@@ -15,8 +15,8 @@ import numpy as np
 from benchopt import BaseObjective
 
 from benchmark_utils.metrics import (  # noqa: F401  (re-exported)
-    ALL_METRICS,
     HIGHER_IS_BETTER,
+    TASK_METRICS,
     is_higher_better,
 )
 from benchmark_utils.windowing import (
@@ -61,9 +61,9 @@ class Objective(BaseObjective):
         X_test,
         y_test,
         task,
-        metrics,
         cutoff_indexes=None,
         covariates=None,
+        extra_metrics=(),
         **meta,
     ):
         """Store the data returned by ``Dataset.get_data``.
@@ -87,14 +87,17 @@ class Objective(BaseObjective):
             ``(N_j, 2+K)`` float array of boxes per series.
         task : {"forecasting", "classification", "anomaly_detection", \
 "event_detection"}
-            The task of the dataset.
-        metrics : list of str or callable
-            Names from ``benchmark_utils.metrics.ALL_METRICS``, or metric
-            functions reported under their ``__name__``.
+            The task of the dataset. It sets the metrics, those of
+            ``benchmark_utils.metrics.TASK_METRICS[task]``.
         cutoff_indexes : list of list of int, optional
             Forecasting only: the cutoffs of each test series.
         covariates : Covariates, optional
             Forecasting only: static, past and future covariates.
+        extra_metrics : list of callable, optional
+            Metrics reported on this dataset only, after those of its task,
+            under their ``__name__``. A dataset that reproduces a benchmark
+            passes ``protocol_metrics(PROTOCOL)``, scored as that benchmark
+            does.
         **meta
             Passed on to the solver: ``prediction_length`` and ``freq`` for
             forecasting, ``n_classes`` for classification and event
@@ -109,10 +112,17 @@ class Objective(BaseObjective):
         self.cutoff_indexes = cutoff_indexes
         self.covariates = covariates if covariates is not None else Covariates()
         self.task = task
-        self.metrics = {
-            getattr(m, "__name__", m): ALL_METRICS[m] if isinstance(m, str) else m
-            for m in metrics
-        }
+        if "metrics" in meta:
+            # It would go to the solver with ``meta`` and never be scored.
+            raise TypeError(
+                "get_data no longer returns 'metrics': those of the task are "
+                "always scored. Pass dataset-specific ones as 'extra_metrics'."
+            )
+        self.metrics = dict(TASK_METRICS[task])
+        for metric in extra_metrics:
+            if metric.__name__ in self.metrics:
+                raise ValueError(f"Duplicate metric name: {metric.__name__!r}")
+            self.metrics[metric.__name__] = metric
         self.meta = meta  # freq, prediction_length, n_classes, …
 
     # ------------------------------------------------------------------
@@ -149,10 +159,10 @@ class Objective(BaseObjective):
         Returns
         -------
         result : dict
-            One value per name of ``metrics``, and ``predict_time``. For
-            forecasting, also ``leakage``: a model whose forecasts depend on
-            targets past the cutoff gets ``leakage = 1`` and every metric
-            ``+inf``.
+            One value per metric of the task and of ``extra_metrics``, and
+            ``predict_time``. For forecasting, also ``leakage``: a model whose
+            forecasts depend on targets past the cutoff gets ``leakage = 1``
+            and every metric ``+inf``.
         """
         # The adapter predicts here, so the inference cost is timed here. The
         # forecasting leakage probe is left out of it.

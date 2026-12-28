@@ -60,7 +60,6 @@ def objective():
         X_test=X,
         y_test=y_test,
         task="forecasting",
-        metrics=["sql", "mase"],
         cutoff_indexes=cutoffs,
         prediction_length=H,
         freq="D",

@@ -85,7 +85,6 @@ class Dataset(BaseDataset):
         return dict(
             **split_subjects(X, y, self.train_ratio, seed),
             task=self.task,
-            metrics=["accuracy", "balanced_accuracy", "f1_weighted"],
             n_classes=4,
             ch_names=list(raw.ch_names),
             sfreq=float(raw.info["sfreq"]),

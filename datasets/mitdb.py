@@ -19,7 +19,6 @@ y_train : List[np.ndarray (N_i, 2+K)]   one row per beat event:
 X_test  : List[np.ndarray (T_j, 2)]      test portions
 y_test  : List[np.ndarray (N_j, 2+K)]   same format
 task    : "event_detection"
-metrics : ["map_iou"]
 extra   : n_classes (int)  K above
 """
 
@@ -256,6 +255,5 @@ class Dataset(BaseDataset):
             X_test=X_test,
             y_test=y_test,
             task=self.task,
-            metrics=["map_iou"],
             n_classes=self.n_classes,
         )

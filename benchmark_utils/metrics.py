@@ -400,13 +400,6 @@ TASK_METRICS = {
     "event_detection": EVENT_METRICS,
 }
 
-ALL_METRICS = {
-    **FORECASTING_METRICS,
-    **CLASSIFICATION_METRICS,
-    **AD_METRICS,
-    **EVENT_METRICS,
-}
-
 # ---------------------------------------------------------------------------
 # Direction: which metrics are better when larger
 # ---------------------------------------------------------------------------

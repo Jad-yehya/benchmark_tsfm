@@ -24,7 +24,6 @@ covariates      : Covariates                     {static_covars, hist_covars,
                                                   future_covars} — all absent
                                                   (None) for Monash today
 task            : "forecasting"
-metrics         : ["sql", "mase", "wql"]
 prediction_length : int
 freq            : str  (e.g. "Y", "M", "D")
 seasonality     : int  (season of the SeasonalNaive baseline)
@@ -36,7 +35,6 @@ from benchopt import BaseDataset
 
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.forecasting_constants import from_aeon
-from benchmark_utils.forecasting_metrics import FORECASTING_METRICS
 from benchmark_utils.windowing import build_forecasting_data
 
 
@@ -113,7 +111,6 @@ class Dataset(BaseDataset):
             ),
             covariates=Covariates(),
             task=self.task,
-            metrics=list(FORECASTING_METRICS),
             prediction_length=pred_len,
             freq=freq,
             seasonality=seasonality,

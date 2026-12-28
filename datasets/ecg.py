@@ -11,7 +11,6 @@ y_train : None                         unsupervised task
 X_test  : List[np.ndarray (T_j, C)]   test portions
 y_test  : List[np.ndarray (T_j,)]     point-level binary labels
 task    : "anomaly_detection"
-metrics : ["auc_roc", "auc_pr", "f1_pa"]
 """
 
 from pathlib import Path
@@ -21,7 +20,6 @@ import pandas as pd
 from benchopt import BaseDataset
 
 from benchmark_utils.download_pooch import fetch_tsb_uad, load_data_tsb_uad
-from benchmark_utils.metrics import AD_METRICS
 
 
 def _load_records(db_path, record_ids, number):
@@ -95,5 +93,4 @@ class Dataset(BaseDataset):
             X_test=X_test,
             y_test=y_test,
             task=self.task,
-            metrics=list(AD_METRICS.keys()),
         )

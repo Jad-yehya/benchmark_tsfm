@@ -27,7 +27,6 @@ from benchopt import BaseDataset, config
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.download_hf import snapshot_hf_files
 from benchmark_utils.forecasting_metrics import (
-    FORECASTING_METRICS,
     GLUONTS_METRICS,
     Protocol,
     protocol_metrics,
@@ -249,7 +248,7 @@ class Dataset(BaseDataset):
             ),
             covariates=Covariates(),  # TIME has no exogenous covariates
             task="forecasting",
-            metrics=[*FORECASTING_METRICS, *protocol_metrics(PROTOCOL)],
+            extra_metrics=protocol_metrics(PROTOCOL),
             prediction_length=pred_len,
             freq=pandas_freq,
             seasonality=gluonts_seasonality(pandas_freq),

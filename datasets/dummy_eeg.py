@@ -58,7 +58,6 @@ class Dataset(BaseDataset):
             X_test=X_test,
             y_test=y_test,
             task=self.task,
-            metrics=["accuracy", "balanced_accuracy", "f1_weighted"],
             n_classes=2,
             ch_names=CH_NAMES,
             sfreq=SFREQ,
