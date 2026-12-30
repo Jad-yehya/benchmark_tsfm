@@ -219,6 +219,7 @@ def test_objective_passes_contexts_and_row_index():
         freq="H",
         seasonality=case["seasonality"],
     )
+    assert list(obj.metrics)[: len(FORECASTING_METRICS)] == list(FORECASTING_METRICS)
     forecast = ForecastOutput(
         quantiles=case["quantiles"], quantile_levels=case["levels"]
     )
