@@ -115,8 +115,8 @@ class Objective(BaseObjective):
         if "metrics" in meta:
             # It would go to the solver with ``meta`` and never be scored.
             raise TypeError(
-                "get_data no longer returns 'metrics': those of the task are "
-                "always scored. Pass dataset-specific ones as 'extra_metrics'."
+                "'metrics' is not a get_data key: the task sets the metrics. "
+                "Pass dataset-specific ones as 'extra_metrics'."
             )
         self.metrics = dict(TASK_METRICS[task])
         for metric in extra_metrics:

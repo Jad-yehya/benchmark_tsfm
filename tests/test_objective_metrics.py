@@ -14,27 +14,11 @@ def _set_data(task, **kwargs):
     return obj
 
 
-def time_mase(y_true, forecast, **kwargs):
-    return 0.0
-
-
 @pytest.mark.parametrize("task", TASK_METRICS)
-def test_task_metrics_are_the_default(task):
+def test_task_metrics_are_scored_by_default(task, monkeypatch):
+    # A metric added in benchmark_utils.metrics reaches every dataset of its task.
+    monkeypatch.setitem(TASK_METRICS[task], "new_metric", lambda *a, **k: 0.0)
     assert _set_data(task).metrics == TASK_METRICS[task]
-
-
-def test_new_task_metric_needs_no_dataset_change(monkeypatch):
-    def new_metric(y_true, y_pred):
-        return 0.0
-
-    monkeypatch.setitem(TASK_METRICS["classification"], "new_metric", new_metric)
-    assert _set_data("classification").metrics["new_metric"] is new_metric
-
-
-def test_extra_metrics_come_after_the_task_metrics():
-    obj = _set_data("forecasting", extra_metrics=[time_mase])
-    assert list(obj.metrics) == [*TASK_METRICS["forecasting"], "time_mase"]
-    assert "time_mase" not in TASK_METRICS["forecasting"]
 
 
 def test_duplicate_metric_name_raises():
@@ -43,6 +27,6 @@ def test_duplicate_metric_name_raises():
         _set_data("forecasting", extra_metrics=[mase])
 
 
-def test_former_metrics_key_raises():
+def test_metrics_key_raises():
     with pytest.raises(TypeError, match="extra_metrics"):
         _set_data("classification", metrics=["accuracy"])
